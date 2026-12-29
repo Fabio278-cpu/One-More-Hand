@@ -7,6 +7,7 @@
 //! gira in locale su llama.cpp.
 
 use crate::runner::{InferenceResult, LlamaCliRunner};
+use crate::discovery::WifiBeacon;
 use omh_core::crypto;
 use omh_core::metrics::DeviceMetrics;
 use omh_core::pairing::{self, Role};
@@ -14,6 +15,7 @@ use omh_core::protocol::{self, Message as _};
 use omh_core::scheduler;
 use omh_core::{Error, Result};
 use aes_gcm::Aes256Gcm;
+use rand::random;
 use slint::WeakHandle;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -53,11 +55,17 @@ pub struct AppState {
     pub pairing_visible: bool,
     pub sas_text: String,
     pub phone_metrics: String,
+    /// Ultime misure grezze del telefono, usate per costruire il PhoneReport dello scheduler.
+    pub phone_device_metrics: Option<DeviceMetrics>,
     pub link_tx: Option<mpsc::UnboundedSender<Vec<u8>>>,
     pub pairing: Option<pairing::Pairing>,
     pub channel: Option<Channel>,
     pub handshake: HandshakePhase,
     pub engine_enabled: bool,
+    /// ID univoco del PC usato nel beacon Wi-Fi.
+    pub pc_device_id: String,
+    /// Beacon Wi-Fi attivo (scoperta in rete locale).
+    pub wifi_discovery_active: bool,
 }
 
 impl Default for AppState {
@@ -77,11 +85,14 @@ impl Default for AppState {
             pairing_visible: false,
             sas_text: String::new(),
             phone_metrics: "Telefono: non connesso".into(),
+            phone_device_metrics: None,
             link_tx: None,
             pairing: None,
             channel: None,
             handshake: HandshakePhase::ExpectHello,
             engine_enabled: false,
+            pc_device_id: format!("pc-{:x}", random::<u64>()),
+            wifi_discovery_active: false,
         }
     }
 }
@@ -235,9 +246,13 @@ impl App {
         });
     }
 
-    /// Avvia il listener TCP (task in background).
+    /// Avvia il listener TCP (task in background) e il beacon Wi-Fi di scoperta.
     pub fn start_server(&self) -> Result<()> {
         let addr = self.state.lock().unwrap().listen_addr.clone();
+        let tcp_port: u16 = addr
+            .rsplit_once(':')
+            .and_then(|(_, p)| p.parse().ok())
+            .unwrap_or(8764);
         let app = self.shallow();
         let rt = self.rt.clone();
         rt.spawn(async move {
@@ -249,6 +264,26 @@ impl App {
                 }
             };
             log::info!("listener TCP attivo su {addr}");
+
+            // Avvia il beacon Wi-Fi per scoperta in rete locale.
+            let pc_device_id = { app.state.lock().unwrap().pc_device_id.clone() };
+            let pc_name = "One More Hand PC".to_string();
+            match WifiBeacon::new(tcp_port).await {
+                Ok(beacon) => {
+                    let app_clone = app.clone();
+                    rt.spawn(async move {
+                        if let Err(e) = beacon.run(&pc_device_id, &pc_name, tcp_port).await {
+                            log::error!("beacon Wi-Fi terminato: {e}");
+                        }
+                    });
+                    let mut st = app.state.lock().unwrap();
+                    st.wifi_discovery_active = true;
+                    drop(st);
+                    log::info!("beacon Wi-Fi attivo su porta UDP {}", discovery::BEACON_PORT);
+                }
+                Err(e) => log::warn!("impossibile avviare beacon Wi-Fi: {e}"),
+            }
+
             loop {
                 match listener.accept().await {
                     Ok((stream, peer)) => {
@@ -266,14 +301,33 @@ impl App {
         Ok(())
     }
 
-    /// Esegue un prompt: locale in PcOnly, altrimenti inoltro al telefono.
+    /// Esegue un prompt: locale in PcOnly, altrimenti inoltro al telefono
+    /// secondo la modalità selezionata dallo scheduler.
     async fn run_send_prompt(app: AppShallow, ui: WeakHandle<MainWindowHandle>, prompt: &str) -> Result<()> {
         let (mode, model_path, cli_path) = {
             let st = app.state.lock().unwrap();
             (st.mode, st.model_path.clone(), st.llama_cli_path.clone())
         };
 
-        if mode == scheduler::Mode::PcOnly {
+        // Costruisce i report per lo scheduler.
+        let phone_report = {
+            let st = app.state.lock().unwrap();
+            st.phone_device_metrics.as_ref().and_then(|m| {
+                if st.phone_connected {
+                    Some(scheduler::phone_report_from_metrics(m, 0.0, 0))
+                } else {
+                    None
+                }
+            })
+        };
+        let pc_report = scheduler::PcReport {
+            tok_per_sec_estimate: 20.0,
+            ram_free_mb: 4096,
+        };
+        let sched = scheduler::ModeScheduler::new(mode);
+        let (effective_mode, engine) = sched.route_task("chat", phone_report.as_ref(), &pc_report);
+
+        if effective_mode == scheduler::Mode::PcOnly || engine == scheduler::EngineKind::Pc {
             let runner = LlamaCliRunner::new(cli_path);
             match runner.infer(&model_path, prompt, 128, 0.7).await {
                 Ok(res) => {
@@ -317,8 +371,8 @@ impl App {
         let mut params = HashMap::new();
         params.insert("n_predict".into(), "128".into());
         params.insert("temperature".into(), "0.7".into());
-        let msg = ComputeRequest {
-            task_type: omh_core::protocol::TASK_CHAT.into(),
+        let msg = protocol::ComputeRequest {
+            task_type: "chat".into(),
             prompt: prompt.as_bytes().to_vec(),
             params,
             timeout_ms: 60000,
@@ -504,6 +558,17 @@ impl App {
             self.on_compute_response(&msg);
             return Ok(());
         }
+        if let Ok(msg) = protocol::ComputeRequest::decode(&payload[..]) {
+            drop(st);
+            let app = self.clone();
+            let rt = self.rt.clone();
+            rt.spawn(async move {
+                if let Err(e) = app.on_compute_request_async(&msg).await {
+                    log::error!("ComputeRequest entrante: {e}");
+                }
+            });
+            return Ok(());
+        }
         if let Ok(msg) = protocol::Metrics::decode(&payload[..]) {
             drop(st);
             self.on_metrics(&msg);
@@ -625,6 +690,57 @@ impl App {
         self.ui.invoke(move |u| u.set_chat_text(text.into()));
     }
 
+    /// Gestisce una ComputeRequest entrante dal telefono: esegue l'inferenza
+    /// in locale su llama.cpp e risponde con ComputeResponse cifrato.
+    async fn on_compute_request_async(&self, msg: &protocol::ComputeRequest) -> Result<()> {
+        let (model_path, cli_path) = {
+            let st = self.state.lock().unwrap();
+            (st.model_path.clone(), st.llama_cli_path.clone())
+        };
+        let runner = LlamaCliRunner::new(cli_path);
+        let text = String::from_utf8_lossy(&msg.prompt);
+        let n_predict: i32 = msg
+            .params
+            .get("n_predict")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(128);
+        let temperature: f32 = msg
+            .params
+            .get("temperature")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.7);
+        match runner.infer(&model_path, &text, n_predict, temperature).await {
+            Ok(res) => {
+                let response = protocol::ComputeResponse {
+                    task_type: msg.task_type.clone(),
+                    result: res.text.into_bytes(),
+                    tokens: res.tokens,
+                    ms_per_token: res.ms_per_token,
+                    engine: "PC".into(),
+                };
+                let payload = omh_core::protocol::encode_frame(&response);
+                self.send_frame(&payload)?;
+                self.ui_log(&format!(
+                    "ComputeRequest eseguito in locale (task {})",
+                    msg.task_type
+                ));
+            }
+            Err(e) => {
+                self.ui_log(&format!("ComputeRequest fallito in locale: {e}"));
+                let response = protocol::ComputeResponse {
+                    task_type: msg.task_type.clone(),
+                    result: format!("errore: {e}").into_bytes(),
+                    tokens: -1,
+                    ms_per_token: 0.0,
+                    engine: "PC (errore)".into(),
+                };
+                let payload = omh_core::protocol::encode_frame(&response);
+                let _ = self.send_frame(&payload);
+            }
+        }
+        Ok(())
+    }
+
     fn on_metrics(&self, msg: &protocol::Metrics) {
         let m = DeviceMetrics::from_proto(msg);
         let batt = m.battery_level_percent.map_or("?".into(), |p| format!("{p}%"));
@@ -641,6 +757,7 @@ impl App {
         );
         let mut st = self.state.lock().unwrap();
         st.phone_metrics = txt.clone();
+        st.phone_device_metrics = Some(m.clone());
         drop(st);
         self.ui.invoke(move |u| u.set_phone_metrics(txt.into()));
     }
@@ -654,6 +771,7 @@ impl App {
         st.engine_enabled = false;
         st.status_text = "Telefono disconnesso".into();
         st.phone_metrics = "Telefono: non connesso".into();
+        st.phone_device_metrics = None;
         drop(st);
         self.ui_log("telefono disconnesso");
         self.ui.invoke(|u| {

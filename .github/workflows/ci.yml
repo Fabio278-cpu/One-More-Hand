@@ -88,6 +88,7 @@ EOF
           cmdline-tools: latest
 
       - name: Scarica llama.cpp (motore di calcolo per la JNI)
+      - name: Scarica llama.cpp (motore di calcolo per la JNI, pinned per riproducibilità)
         run: git clone --depth 1 --branch b10058 https://github.com/ggml-org/llama.cpp android/jni/llama.cpp
 
       - name: Genera Gradle wrapper
