@@ -66,6 +66,24 @@ Come richiesto, il lavoro è organizzato in due cartelle riconoscibili:
 6. Wi-Fi e Bluetooth (secondo canale / comandi e stato).
 7. Pubblicazione (GitHub Actions, Release con SHA-256, nessuna chiave nel repo).
 
+## Rilascio
+
+Quando si è pronti per una pubblicazione, creare e pushare un tag annotato:
+
+```bash
+git tag -a v0.0.1 -m "Release v0.0.1"
+git push origin v0.0.1
+```
+
+Il push del tag avvia il workflow CI (`ci.yml`) che:
+1. Testa e linta `omh-core` su Ubuntu.
+2. Compila `omh-pc` in release su Windows (MSVC) e carica `omh-pc.exe`.
+3. Compila l'APK Android release con JNI/NDK e llama.cpp (pin `b10058`) e carica l'APK.
+4. Calcola SHA-256 di tutti gli artefatti.
+5. Crea la GitHub Release e carica artefatti + file `.sha256`.
+
+Non commitare mai chiavi, password o segreti nel repository.
+
 ## Licenza
 
 MIT. Vedi `LICENSE`.
