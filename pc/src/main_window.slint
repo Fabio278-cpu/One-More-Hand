@@ -1,0 +1,118 @@
+import { VerticalBox, HorizontalBox, Text, LineEdit, Button, ScrollArea, GroupBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "One More Hand — PC";
+    width: 1200px;
+    height: 800px;
+
+    property <string> listen_addr: "0.0.0.0:8764";
+    property <string> phone_addr: "127.0.0.1:8764";
+    property <string> llama_cli_path: "";
+    property <string> model_path: "";
+    property <string> status_text: "Server in attesa di connessione";
+    property <bool> phone_connected: false;
+    property <string> mode_label: "Solo PC";
+    property <string> chat_text: "";
+    property <string> prompt_text: "";
+    property <string> phone_metrics: "Telefono: non connesso";
+    property <string> log_text: "";
+    property <bool> pairing_visible: false;
+    property <string> sas_text: "";
+
+    callback listen_addr_changed(string);
+    callback phone_addr_changed(string);
+    callback llama_cli_path_changed(string);
+    callback model_path_changed(string);
+    callback send_prompt(string);
+    callback select_mode(string);
+    callback toggle_engine();
+    callback stop_engine();
+    callback pairing_confirm();
+    callback pairing_reject();
+    callback refresh_metrics();
+
+    VerticalBox {
+        padding: 12px;
+        spacing: 10px;
+
+        GroupBox { title: "Collegamento";
+            HorizontalBox { spacing: 8px;
+                Text { text: "Ascolta su:"; width: 70px; }
+                LineEdit {
+                    text: root.listen_addr;
+                    edited => { root.listen_addr_changed(it); }
+                }
+                Text { text: "Telefono:"; width: 60px; }
+                LineEdit {
+                    text: root.phone_addr;
+                    edited => { root.phone_addr_changed(it); }
+                }
+                Button { text: "Ricarica"; clicked => { root.refresh_metrics(); } }
+            }
+            HorizontalBox { spacing: 8px;
+                Text { text: "llama-cli:"; width: 60px; }
+                LineEdit {
+                    text: root.llama_cli_path;
+                    edited => { root.llama_cli_path_changed(it); }
+                }
+                Text { text: "Modello GGUF:"; width: 70px; }
+                LineEdit {
+                    text: root.model_path;
+                    edited => { root.model_path_changed(it); }
+                }
+            }
+            Text { text: "Collegamento: USB-C (tethering o adb reverse tcp:8764 tcp:8764) o Wi-Fi. Offline dopo il download dei modelli."; }
+        }
+
+        GroupBox { title: "Modalità di esecuzione (la più veloce viene scelta dalle misure)";
+            HorizontalBox { spacing: 8px;
+                Button { text: "Solo PC"; clicked => { root.select_mode("PcOnly"); } }
+                Button { text: "Tutto sul telefono"; clicked => { root.select_mode("PhoneOnly"); } }
+                Button { text: "Modello condiviso (RPC cifrato)"; clicked => { root.select_mode("SharedRpc"); } }
+                Button { text: "Compiti separati"; clicked => { root.select_mode("SplitTasks"); } }
+            }
+            Text { text: root.mode_label; font-weight: bold; }
+            Text { text: "Se il telefono si scollega, il PC prosegue da solo."; }
+        }
+
+        GroupBox { title: "Abbinamento telefono"; visible: root.pairing_visible;
+            Text { text: "Confronta questo SAS con quello mostrato sul telefono:"; }
+            Text { text: root.sas_text; font-size: 26px; font-weight: bold; color: #1a73e8; }
+            HorizontalBox { spacing: 8px;
+                Button { text: "Conferma"; clicked => { root.pairing_confirm(); } }
+                Button { text: "Rifiuta"; clicked => { root.pairing_reject(); } }
+            }
+        }
+
+        GroupBox { title: "Chat AI";
+            ScrollArea {
+                VerticalBox { spacing: 4px;
+                    Text { text: root.chat_text; }
+                }
+            }
+            HorizontalBox { spacing: 6px;
+                LineEdit {
+                    text: root.prompt_text;
+                    edited => { root.prompt_text = it; }
+                }
+                Button { text: "Invia"; clicked => { root.send_prompt(root.prompt_text); } }
+            }
+        }
+
+        GroupBox { title: "Telefono (motore di calcolo)";
+            VerticalBox { spacing: 6px;
+                Text { text: root.phone_metrics; font-family: "monospace"; }
+                HorizontalBox { spacing: 6px;
+                    Button { text: "Attiva motore"; clicked => { root.toggle_engine(); } }
+                    Button { text: "Ferma motore"; clicked => { root.stop_engine(); } }
+                }
+            }
+        }
+
+        GroupBox { title: "Log";
+            ScrollArea {
+                Text { text: root.log_text; font-family: "monospace"; }
+            }
+        }
+    }
+}

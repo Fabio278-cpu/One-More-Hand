@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">One More Hand</string>
+    <string name="addr_pc">Indirizzo PC (host:porta)</string>
+    <string name="addr_default">127.0.0.1:8764</string>
+    <string name="connect">Connetti al PC</string>
+    <string name="disconnect">Disconnetti</string>
+    <string name="status_disconnected">Non connesso</string>
+    <string name="status_connected">Connesso al PC</string>
+    <string name="pairing">Abbinamento</string>
+    <string name="sas_label">Confronta il SAS con quello del PC:</string>
+    <string name="confirm">Conferma</string>
+    <string name="reject">Rifiuta</string>
+    <string name="engine">Motore di calcolo (llama.cpp)</string>
+    <string name="engine_on">Attivo</string>
+    <string name="engine_off">Spento</string>
+    <string name="stop_engine">Ferma motore</string>
+    <string name="metrics_ram">RAM</string>
+    <string name="metrics_cpu">CPU</string>
+    <string name="metrics_batt">Batteria</string>
+    <string name="metrics_temp">Temperatura</string>
+    <string name="metrics_link">Collegamento</string>
+    <string name="log_label">Log</string>
+    <string name="msg_pairing_ok">Abbinamento riuscito: canale cifrato attivo.</string>
+    <string name="msg_pairing_fail">Abbinamento fallito: SAS non corrispondente.</string>
+    <string name="msg_disconnected">Telefono disconnesso.</string>
+    <string name="err_no_connection">Nessuna connessione al PC.</string>
+</resources>
