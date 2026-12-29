@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.18)
 project("omh_llama" C CXX)
 
 set(CMAKE_C_STANDARD 99)
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 
 # llama.cpp viene compilato come sottomodulo.
 set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp")
