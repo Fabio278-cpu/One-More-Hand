@@ -97,7 +97,7 @@ impl ModeScheduler {
 
     /// Restituisce `true` se il telefono è in stato di stress e deve essere scaricato.
     pub fn throttled(report: &PhoneReport) -> bool {
-        if report.temperature_c.map_or(false, |t| t >= THROTTLE_TEMP_C) {
+        if report.temperature_c.is_some_and(|t| t >= THROTTLE_TEMP_C) {
             return true;
         }
         if !report.battery_charging {
@@ -118,7 +118,7 @@ impl ModeScheduler {
     /// Seleziona la modalità effettiva a partire da quella preferita e dalle misure attuali.
     /// Quando il telefono non è utilizzabile, si cade sempre su `PcOnly` (il PC prosegue da solo).
     pub fn select(&self, phone: Option<&PhoneReport>, _pc: &PcReport) -> Mode {
-        let phone_usable = phone.map_or(false, |p| Self::phone_usable(p));
+        let phone_usable = phone.is_some_and(Self::phone_usable);
         match self.preferred {
             Mode::PcOnly => Mode::PcOnly,
             Mode::PhoneOnly => {
@@ -148,11 +148,12 @@ impl ModeScheduler {
     /// Stima il motore più veloce per un singolo compito, dati i token al secondo misurati.
     /// Restituisce il motore e una ragione leggibile.
     pub fn fastest_engine(phone: Option<&PhoneReport>, pc: &PcReport) -> (EngineKind, String) {
-        let phone_fast = phone.map_or(false, |p| {
+        let phone_fast = phone.is_some_and(|p| {
             Self::phone_usable(p) && p.tok_per_sec > pc.tok_per_sec_estimate * 1.1
         });
         if phone_fast {
-            let p = phone.unwrap();
+            // phone_fast e' true solo se phone e' Some (is_some_and sopra).
+            let p = phone.expect("telefono presente quando phone_fast e' true");
             (
                 EngineKind::Phone,
                 format!("telefono {:.1} tok/s vs PC {:.1} tok/s", p.tok_per_sec, pc.tok_per_sec_estimate),

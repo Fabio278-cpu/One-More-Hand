@@ -9,6 +9,7 @@ import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputEditText
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
@@ -305,13 +306,15 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                     val m = MetricsReader.read(applicationContext)
                     val channel = ChannelStore.channel
                     val payload = if (channel != null) {
+                        // txSeq atomico: nonce AES-GCM mai riutilizzato anche con
+                        // metriche (2s) e ping (3s) inviati da thread distinti.
+                        val seq = channel.txSeq.getAndIncrement()
                         val encrypted = OmhCrypto.aesGcmEncrypt(
                             channel.key,
-                            channel.txSeq,
+                            seq,
                             channel.fixedNonce,
                             OmhCodec.encodeMetrics(m),
                         )
-                        channel.txSeq += 1
                         OmhCodec.encodeFrame(encrypted)
                     } else {
                         OmhCodec.encodeFrame(OmhCodec.encodeMetrics(m))
@@ -333,8 +336,8 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                     val ts = System.currentTimeMillis()
                     val ping = OmhCodec.encodePing(Ping(ts))
                     val frame = ChannelStore.channel?.let { c ->
-                        val enc = OmhCrypto.aesGcmEncrypt(c.key, c.txSeq, c.fixedNonce, ping)
-                        c.txSeq += 1
+                        val seq = c.txSeq.getAndIncrement()
+                        val enc = OmhCrypto.aesGcmEncrypt(c.key, seq, c.fixedNonce, ping)
                         OmhCodec.encodeFrame(enc)
                     } ?: OmhCodec.encodeFrame(ping)
                     client?.send(frame)
@@ -373,11 +376,11 @@ object ChannelStore {
     var channel: Channel? = null
 }
 
-data class Channel(
+class Channel(
     val key: ByteArray,
     val fixedNonce: ByteArray,
-    var txSeq: Int = 0,
-    var rxSeq: Int = 0,
+    val txSeq: AtomicInteger = AtomicInteger(0),
+    val rxSeq: AtomicInteger = AtomicInteger(0),
 )
 
 /** Invio di messaggi "grezzi" dal client (semplificazione v1). */

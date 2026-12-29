@@ -9,15 +9,24 @@
 #include <jni.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
+#include <pthread.h>
 
 #include <llama.h>
 
 // Stato nativo semplificato (v1: un unico contesto di inferenza alla volta).
+// Protetto da g_lock per evitare use-after-free / double-free su chiamate
+// concorrenti di llamaInit / llamaGenerate / llamaFree da thread diversi.
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct llama_model *g_model = NULL;
 static struct llama_context *g_ctx = NULL;
 static double g_tok_per_sec = 0.0;
 
-static void release_context(void) {
+static void lock(void) { pthread_mutex_lock(&g_lock); }
+static void unlock(void) { pthread_mutex_unlock(&g_lock); }
+
+// Libera modello e contesto. Deve essere chiamata con g_lock già detenuto.
+static void release_context_locked(void) {
     if (g_ctx != NULL) {
         llama_free(g_ctx);
         g_ctx = NULL;
@@ -29,13 +38,71 @@ static void release_context(void) {
     g_tok_per_sec = 0.0;
 }
 
+// Decodifica una stringa UTF-8 (`src`, `src_len` byte) in UTF-16 (`jchar`).
+// Alloca un buffer di destinazione (chiamante deve free()arlo).
+// Restituisce il numero di jchar scritti, o -1 su errore di allocazione.
+// Gestisce i surrogate pair per code point > U+FFFF.
+static jsize utf8_to_jchar(const char *src, int src_len, jchar **out) {
+    int cap = src_len > 0 ? src_len : 1;
+    jchar *buf = (jchar *)malloc((size_t)cap * sizeof(jchar));
+    if (buf == NULL) return -1;
+    int out_len = 0;
+    int i = 0;
+    while (i < src_len) {
+        unsigned char c = (unsigned char)src[i];
+        uint32_t cp;
+        int seq;
+        if (c < 0x80) {
+            cp = c; seq = 1;
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < src_len) {
+            cp = (c & 0x1F) << 6 | ((unsigned char)src[i + 1] & 0x3F);
+            seq = 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < src_len) {
+            cp = (c & 0x0F) << 12 | ((unsigned char)src[i + 1] & 0x3F) << 6 |
+                 ((unsigned char)src[i + 2] & 0x3F);
+            seq = 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < src_len) {
+            cp = (c & 0x07) << 18 | ((unsigned char)src[i + 1] & 0x3F) << 12 |
+                 ((unsigned char)src[i + 2] & 0x3F) << 6 | ((unsigned char)src[i + 3] & 0x3F);
+            seq = 4;
+        } else {
+            // byte di continuazione isolato o sequenza invalida: sostituisce con U+FFFD
+            cp = 0xFFFD; seq = 1;
+        }
+        if (cp > 0xFFFF) {
+            // surrogate pair
+            cp -= 0x10000;
+            if (out_len + 2 > cap) {
+                cap = out_len + 4;
+                jchar *tmp = (jchar *)realloc(buf, (size_t)cap * sizeof(jchar));
+                if (tmp == NULL) { free(buf); return -1; }
+                buf = tmp;
+            }
+            buf[out_len++] = (jchar)(0xD800 | (cp >> 10));
+            buf[out_len++] = (jchar)(0xDC00 | (cp & 0x3FF));
+        } else {
+            if (out_len + 1 > cap) {
+                cap = out_len + 2;
+                jchar *tmp = (jchar *)realloc(buf, (size_t)cap * sizeof(jchar));
+                if (tmp == NULL) { free(buf); return -1; }
+                buf = tmp;
+            }
+            buf[out_len++] = (jchar)cp;
+        }
+        i += seq;
+    }
+    *out = buf;
+    return (jsize)out_len;
+}
+
 // Java: external fun llamaInit(modelPath: String): Long
 JNIEXPORT jlong JNICALL
 Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring modelPath) {
     const char *path = (*env)->GetStringUTFChars(env, modelPath, NULL);
     if (path == NULL) return 0;
 
-    release_context();
+    lock();
+    release_context_locked();
 
     struct llama_model_params model_params = llama_model_default_params();
     struct llama_context_params ctx_params = llama_context_default_params();
@@ -46,6 +113,7 @@ Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring mo
     (*env)->ReleaseStringUTFChars(env, modelPath, path);
 
     if (g_model == NULL) {
+        unlock();
         return 0;
     }
 
@@ -53,9 +121,11 @@ Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring mo
     if (g_ctx == NULL) {
         llama_free_model(g_model);
         g_model = NULL;
+        unlock();
         return 0;
     }
 
+    unlock();
     return (jlong)(intptr_t)g_ctx;
 }
 
@@ -63,12 +133,19 @@ Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring mo
 JNIEXPORT jstring JNICALL
 Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong ctxHandle,
                                                jstring prompt, jint nPredict, jfloat temperature) {
-    if (g_ctx == NULL || nPredict <= 0) {
+    if (nPredict <= 0) {
+        return (*env)->NewStringUTF(env, "");
+    }
+
+    lock();
+    if (g_ctx == NULL) {
+        unlock();
         return (*env)->NewStringUTF(env, "");
     }
 
     const char *promptStr = (*env)->GetStringUTFChars(env, prompt, NULL);
     if (promptStr == NULL) {
+        unlock();
         return (*env)->NewStringUTF(env, "");
     }
 
@@ -77,6 +154,7 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
     int n_prompt = llama_tokenize(g_ctx, promptStr, prompt_tokens, 2048, true);
     (*env)->ReleaseStringUTFChars(env, prompt, promptStr);
     if (n_prompt <= 0) {
+        unlock();
         return (*env)->NewStringUTF(env, "");
     }
 
@@ -91,13 +169,21 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
     // Decodifica il prompt.
     if (llama_decode(g_ctx, batch, 0) != 0) {
         llama_batch_free(batch);
+        unlock();
         return (*env)->NewStringUTF(env, "");
     }
 
     // Generazione token per token.
     jsize cap = (jsize)(nPredict + 16);
-    jchar *out = (jchar *)malloc(cap * sizeof(jchar));
+    jchar *out = (jchar *)malloc((size_t)cap * sizeof(jchar));
     jsize out_len = 0;
+    int alloc_failed = 0;
+
+    if (out == NULL) {
+        llama_batch_free(batch);
+        unlock();
+        return (*env)->NewStringUTF(env, "");
+    }
 
     int n_generated = 0;
     for (int i = 0; i < nPredict; i++) {
@@ -111,18 +197,23 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
 
         if (llama_decode(g_ctx, batch, 0) != 0) break;
 
-        // Accumula il testo generato (UTF-8 -> UTF-16 per Java).
-        int need = (int)strlen(text);
-        while (out_len + need > cap) {
+        // Decodifica UTF-8 -> UTF-16 e accumula nel buffer di output.
+        jchar *decoded = NULL;
+        jsize dec_len = utf8_to_jchar(text, (int)strlen(text), &decoded);
+        if (dec_len < 0) { alloc_failed = 1; break; }
+        while (out_len + dec_len > cap) {
             cap *= 2;
-            out = (jchar *)realloc(out, cap * sizeof(jchar));
+            jchar *tmp = (jchar *)realloc(out, (size_t)cap * sizeof(jchar));
+            if (tmp == NULL) { free(decoded); alloc_failed = 1; break; }
+            out = tmp;
         }
-        for (int k = 0; text[k] != '\0'; k++) {
-            out[out_len++] = (jchar)(unsigned char)text[k];
-        }
+        if (alloc_failed) { free(decoded); break; }
+        memcpy(out + out_len, decoded, (size_t)dec_len * sizeof(jchar));
+        out_len += dec_len;
+        free(decoded);
         n_generated++;
 
-        // Stop su token di fine frase (EOS, tipicamente id 2 per molti modelli; ignorato se sconosciuto).
+        // Stop su token di fine frase (EOS, tipicamente id 2 per molti modelli).
         if (tok == 2) break;
     }
 
@@ -135,6 +226,7 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
     jstring result = (*env)->NewString(env, out, out_len);
     free(out);
     llama_batch_free(batch);
+    unlock();
     return result;
 }
 
@@ -142,12 +234,17 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
 JNIEXPORT void JNICALL
 Java_com_onemorehand_LlamaEngine_llamaFree(JNIEnv *env, jobject thiz, jlong ctxHandle) {
     (void)env; (void)thiz; (void)ctxHandle;
-    release_context();
+    lock();
+    release_context_locked();
+    unlock();
 }
 
 // Java: external fun llamaTokensPerSecond(): Double
 JNIEXPORT jdouble JNICALL
 Java_com_onemorehand_LlamaEngine_llamaTokensPerSecond(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
-    return g_tok_per_sec;
+    lock();
+    double v = g_tok_per_sec;
+    unlock();
+    return v;
 }

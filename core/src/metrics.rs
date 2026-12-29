@@ -65,7 +65,7 @@ pub struct PcMetricsCollector {
 
 impl PcMetricsCollector {
     pub fn new() -> Result<Self> {
-        let mut sys = System::new_all();
+        let sys = System::new_all();
         let net = Networks::new();
         Ok(Self {
             device_id: format!("pc-{}", rand::random::<u64>()),

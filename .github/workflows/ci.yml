@@ -11,7 +11,7 @@ env:
 
 jobs:
   build-core:
-    name: Core (Linux x86_64 + cross Windows)
+    name: Core (test nativi + build-cross Windows)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,20 +28,21 @@ jobs:
 
       - name: Configura linker MinGW per cargo
         run: |
-          mkdir -p omh-src/.cargo
-          cat > omh-src/.cargo/config.toml <<'EOF'
+          mkdir -p .cargo
+          cat > .cargo/config.toml <<'EOF'
 [target.x86_64-pc-windows-gnu]
 linker = "x86_64-w64-mingw32-gcc"
 ar = "x86_64-w64-mingw32-ar"
 EOF
 
-      - name: Build e test omh-core (target Windows)
-        run: cargo test -p omh-core --target x86_64-pc-windows-gnu
-        working-directory: omh-src
+      - name: Test omh-core (nativi sull'host)
+        run: cargo test -p omh-core
 
       - name: Lint omh-core
-        run: cargo clippy -p omh-core --all-targets --target x86_64-pc-windows-gnu
-        working-directory: omh-src
+        run: cargo clippy -p omh-core --all-targets
+
+      - name: Build omh-core per Windows (solo compilazione, non esecuzione)
+        run: cargo build -p omh-core --target x86_64-pc-windows-gnu
 
   build-pc:
     name: PC (Slint, MSVC)
@@ -57,13 +58,12 @@ EOF
 
       - name: Build release omh-pc
         run: cargo build --release -p omh-pc
-        working-directory: omh-src
 
       - name: Artefatto PC
         uses: actions/upload-artifact@v4
         with:
           name: omh-pc-windows
-          path: omh-src/target/release/omh-pc.exe
+          path: target/release/omh-pc.exe
           retention-days: 30
 
   build-android:
@@ -89,12 +89,11 @@ EOF
           cmdline-tools: latest
 
       - name: Scarica llama.cpp (motore di calcolo per la JNI)
-        run: |
-          git clone --depth 1 https://github.com/ggerganov/llama.cpp omh-src/android/jni/llama.cpp
+        run: git clone --depth 1 https://github.com/ggerganov/llama.cpp android/jni/llama.cpp
 
       - name: Genera Gradle wrapper
         run: |
-          cd omh-src/android
+          cd android
           curl -sL https://services.gradle.org/distributions/gradle-8.2-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
           export PATH=/tmp/gradle-8.2/bin:$PATH
@@ -102,7 +101,7 @@ EOF
 
       - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
         run: ./gradlew assembleRelease
-        working-directory: omh-src/android
+        working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
@@ -111,7 +110,7 @@ EOF
         uses: actions/upload-artifact@v4
         with:
           name: omh-android-apk
-          path: omh-src/android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
   release:

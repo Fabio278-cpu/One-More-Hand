@@ -99,14 +99,18 @@ pub fn sas_confirm(sas: &str) -> Vec<u8> {
 
 /// Cifra `plaintext` restituendo `ciphertext || tag` (16 byte di tag).
 /// Il nonce e' `[seq u32 LE][fixed 8 byte]`.
-pub fn encrypt(aead: &Aes256Gcm, seq: u32, fixed: &[u8; 8], plaintext: &[u8]) -> Vec<u8> {
+pub fn encrypt(aead: &Aes256Gcm, seq: u32, fixed: &[u8; 8], plaintext: &[u8]) -> Result<Vec<u8>> {
     let mut n = [0u8; 12];
     n[0..4].copy_from_slice(&seq.to_le_bytes());
     n[4..12].copy_from_slice(fixed);
     let nonce = cipher::generic_array::GenericArray::from_slice(&n);
     let mut ct = plaintext.to_vec();
-    aead.encrypt_in_place(nonce, &[], &mut ct).expect("AES-GCM encrypt");
-    ct
+    // encrypt_in_place richiede capacità per plaintext + tag GCM (16 byte):
+    // plaintext.to_vec() ha capacità == len, quindi riserviamo spazio extra.
+    ct.reserve(16);
+    aead.encrypt_in_place(nonce, &[], &mut ct)
+        .map_err(|e| Error::Crypto(format!("cifratura AES-GCM fallita: {e}")))?;
+    Ok(ct)
 }
 
 /// Decifra `ciphertext || tag` restituendo il plaintext.
@@ -165,7 +169,7 @@ mod tests {
         let key = derive_session_key(&shared, &shared, &shared).unwrap();
         let fixed = fixed_nonce(&shared);
         let plaintext = b"prova di cifratura One More Hand";
-        let ct = encrypt(&key, 0, &fixed, plaintext);
+        let ct = encrypt(&key, 0, &fixed, plaintext).unwrap();
         assert_ne!(ct, plaintext);
         let pt = decrypt(&key, 0, &fixed, &ct).unwrap();
         assert_eq!(&pt, plaintext);
@@ -176,7 +180,7 @@ mod tests {
         let shared = [7u8; 32];
         let key = derive_session_key(&shared, &shared, &shared).unwrap();
         let fixed = fixed_nonce(&shared);
-        let mut ct = encrypt(&key, 3, &fixed, b"dati");
+        let mut ct = encrypt(&key, 3, &fixed, b"dati").unwrap();
         let last = ct.len() - 5;
         ct[last] ^= 0xFF; // corrompi un byte del testo cifrato (non il tag)
         assert!(decrypt(&key, 3, &fixed, &ct).is_err());
@@ -187,7 +191,7 @@ mod tests {
         let shared = [9u8; 32];
         let key = derive_session_key(&shared, &shared, &shared).unwrap();
         let fixed = fixed_nonce(&shared);
-        let ct = encrypt(&key, 1, &fixed, b"dati");
+        let ct = encrypt(&key, 1, &fixed, b"dati").unwrap();
         assert!(decrypt(&key, 2, &fixed, &ct).is_err());
     }
 

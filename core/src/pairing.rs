@@ -126,7 +126,7 @@ impl Pairing {
         };
         self.their_pubkey = Some(their_pubkey);
         self.finish_key_exchange()?;
-        let commitment = crypto::sas_commitment(&self.sas_string.as_ref().unwrap());
+        let commitment = crypto::sas_commitment(self.sas_string.as_ref().unwrap());
         self.our_commitment = Some(commitment.clone());
         self.state = PairingState::SasDisplayed;
         Ok(PairRequest {
@@ -152,7 +152,7 @@ impl Pairing {
         self.their_pubkey = Some(their_pubkey);
         self.their_commitment = Some(req.sas_commitment.clone());
         self.finish_key_exchange()?;
-        let commitment = crypto::sas_commitment(&self.sas_string.as_ref().unwrap());
+        let commitment = crypto::sas_commitment(self.sas_string.as_ref().unwrap());
         self.our_commitment = Some(commitment.clone());
         self.state = PairingState::SasDisplayed;
         Ok(PairResponse {

@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn frame_codec_rejects_oversized() {
-        let mut buf = [0xFF, 0xFF, 0xFF, 0xFF];
+        let buf = [0xFF, 0xFF, 0xFF, 0xFF];
         let res = try_decode_frame(&buf);
         assert!(res.is_err());
     }

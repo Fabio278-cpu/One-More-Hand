@@ -29,9 +29,12 @@ object OmhCrypto {
     private const val AES_GCM = "AES/GCM/NoPadding"
     const val SAS_DIGITS: Int = 6
 
-    /** Ordina due chiavi pubbliche in ordine canonico (lessicografico) così che entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF indipendentemente dal ruolo. Specchio di `canonical_order` in `core/src/crypto.rs`. */
-    private fun canonicalOrder(a: ByteArray, b: ByteArray): Pair<ByteArray, ByteArray> =
-        if (a.toList() <= b.toList()) Pair(a, b) else Pair(b, a)
+    /** Ordina due chiavi pubbliche in ordine canonico (lessicografico, byte unsigned) così che entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF indipendentemente dal ruolo. Specchio di `canonical_order` in `core/src/crypto.rs` (confronto `u8`). I byte di Kotlin sono `signed`, quindi si confrontano come `Int` con il bit alto mascherato. */
+    private fun canonicalOrder(a: ByteArray, b: ByteArray): Pair<ByteArray, ByteArray> {
+        val au = a.map { it.toInt() and 0xFF }
+        val bu = b.map { it.toInt() and 0xFF }
+        return if (au <= bu) Pair(a, b) else Pair(b, a)
+    }
 
     private val RNG = SecureRandom()
 

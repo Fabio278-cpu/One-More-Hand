@@ -555,7 +555,7 @@ impl App {
         };
         let payload = match (cipher, fixed, seq) {
             (Some(cipher), Some(fixed), Some(seq)) => {
-                let encrypted = crypto::encrypt(&cipher, seq, &fixed, payload);
+                let encrypted = crypto::encrypt(&cipher, seq, &fixed, payload)?;
                 if let Ok(mut st) = self.state.lock() {
                     if let Some(c) = st.channel.as_mut() {
                         c.tx_seq = seq.wrapping_add(1);
