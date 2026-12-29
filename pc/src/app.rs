@@ -7,6 +7,7 @@
 //! gira in locale su llama.cpp.
 
 use crate::runner::{InferenceResult, LlamaCliRunner};
+use crate::discovery::WifiBeacon;
 use omh_core::crypto;
 use omh_core::metrics::DeviceMetrics;
 use omh_core::pairing::{self, Role};
@@ -14,6 +15,7 @@ use omh_core::protocol::{self, Message as _};
 use omh_core::scheduler;
 use omh_core::{Error, Result};
 use aes_gcm::Aes256Gcm;
+use rand::random;
 use slint::WeakHandle;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -58,6 +60,10 @@ pub struct AppState {
     pub channel: Option<Channel>,
     pub handshake: HandshakePhase,
     pub engine_enabled: bool,
+    /// ID univoco del PC usato nel beacon Wi-Fi.
+    pub pc_device_id: String,
+    /// Beacon Wi-Fi attivo (scoperta in rete locale).
+    pub wifi_discovery_active: bool,
 }
 
 impl Default for AppState {
@@ -82,6 +88,8 @@ impl Default for AppState {
             channel: None,
             handshake: HandshakePhase::ExpectHello,
             engine_enabled: false,
+            pc_device_id: format!("pc-{:x}", random::<u64>()),
+            wifi_discovery_active: false,
         }
     }
 }
@@ -235,9 +243,13 @@ impl App {
         });
     }
 
-    /// Avvia il listener TCP (task in background).
+    /// Avvia il listener TCP (task in background) e il beacon Wi-Fi di scoperta.
     pub fn start_server(&self) -> Result<()> {
         let addr = self.state.lock().unwrap().listen_addr.clone();
+        let tcp_port: u16 = addr
+            .rsplit_once(':')
+            .and_then(|(_, p)| p.parse().ok())
+            .unwrap_or(8764);
         let app = self.shallow();
         let rt = self.rt.clone();
         rt.spawn(async move {
@@ -249,6 +261,26 @@ impl App {
                 }
             };
             log::info!("listener TCP attivo su {addr}");
+
+            // Avvia il beacon Wi-Fi per scoperta in rete locale.
+            let pc_device_id = { app.state.lock().unwrap().pc_device_id.clone() };
+            let pc_name = "One More Hand PC".to_string();
+            match WifiBeacon::new(tcp_port).await {
+                Ok(beacon) => {
+                    let app_clone = app.clone();
+                    rt.spawn(async move {
+                        if let Err(e) = beacon.run(&pc_device_id, &pc_name, tcp_port).await {
+                            log::error!("beacon Wi-Fi terminato: {e}");
+                        }
+                    });
+                    let mut st = app.state.lock().unwrap();
+                    st.wifi_discovery_active = true;
+                    drop(st);
+                    log::info!("beacon Wi-Fi attivo su porta UDP {}", discovery::BEACON_PORT);
+                }
+                Err(e) => log::warn!("impossibile avviare beacon Wi-Fi: {e}"),
+            }
+
             loop {
                 match listener.accept().await {
                     Ok((stream, peer)) => {
