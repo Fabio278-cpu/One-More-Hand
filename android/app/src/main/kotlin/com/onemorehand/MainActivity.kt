@@ -3,6 +3,7 @@ package com.onemorehand
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.bluetooth.BluetoothDevice
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.Switch
@@ -35,6 +36,20 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // --- Wi-Fi scoperta (tappa 6) ---
+    private var btnWifiDiscover: Button? = null
+    private var tvWifiStatus: TextView? = null
+    private var wifiDiscovery: WiFiDiscovery? = null
+
+    // --- Bluetooth (tappa 6) ---
+    private var btnBtScan: Button? = null
+    private var btnBtEnable: Button? = null
+    private var btnBtConnect: Button? = null
+    private var tvBtStatus: TextView? = null
+    private var tvBtDevices: TextView? = null
+    private var bluetoothManager: BluetoothManager? = null
+    private val discoveredDevices = mutableListOf<BluetoothDevice>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -52,6 +67,106 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
         tvLog = findViewById(R.id.tvLog)
 
         setViews(connected = false)
+
+        // --- Wi-Fi scoperta (tappa 6) ---
+        btnWifiDiscover = findViewById(R.id.btnWifiDiscover)
+        tvWifiStatus = findViewById(R.id.tvWifiStatus)
+        btnWifiDiscover?.setOnClickListener {
+            if (wifiDiscovery == null) {
+                wifiDiscovery = WiFiDiscovery(applicationContext) { ip, tcpPort, pcName ->
+                    runOnUiThread {
+                        tvWifiStatus?.text = getString(R.string.wifi_found, pcName, ip, tcpPort)
+                        edAddress.setText("$ip:$tcpPort")
+                        log("PC trovato in Wi-Fi: $pcName ($ip:$tcpPort)")
+                    }
+                }
+            }
+            if (!wifiDiscovery!!.start()) {
+                tvWifiStatus?.text = getString(R.string.wifi_not_available)
+            } else {
+                tvWifiStatus?.text = getString(R.string.wifi_discovering)
+                log("Ricerca PC in Wi-Fi avviata")
+            }
+        }
+
+        // --- Bluetooth (tappa 6) ---
+        btnBtScan = findViewById(R.id.btnBtScan)
+        btnBtEnable = findViewById(R.id.btnBtEnable)
+        btnBtConnect = findViewById(R.id.btnBtConnect)
+        tvBtStatus = findViewById(R.id.tvBtStatus)
+        tvBtDevices = findViewById(R.id.tvBtDevices)
+
+        bluetoothManager = BluetoothManager(this, object : BluetoothManager.Callbacks {
+            override fun onStateChanged(enabled: Boolean) {
+                runOnUiThread {
+                    tvBtStatus?.text = if (enabled) getString(R.string.bluetooth_connected)
+                    else getString(R.string.bluetooth_disconnected)
+                    btnBtScan?.isEnabled = enabled
+                    btnBtConnect?.isEnabled = enabled && discoveredDevices.isNotEmpty()
+                }
+            }
+
+            override fun onDeviceFound(device: BluetoothDevice) {
+                runOnUiThread {
+                    if (!discoveredDevices.any { it.address == device.address }) {
+                        discoveredDevices.add(device)
+                        tvBtDevices?.append("\n${device.name ?: "Sconosciuto"} (${device.address})")
+                        btnBtConnect?.isEnabled = true
+                    }
+                }
+            }
+
+            override fun onDiscoveryFinished() {
+                runOnUiThread {
+                    tvBtStatus?.text = "Scansione completata: ${discoveredDevices.size} dispositivi"
+                }
+            }
+
+            override fun onConnected() {
+                runOnUiThread {
+                    tvBtStatus?.text = getString(R.string.bluetooth_connected)
+                    log("Bluetooth connesso")
+                }
+            }
+
+            override fun onDisconnected() {
+                runOnUiThread {
+                    tvBtStatus?.text = getString(R.string.bluetooth_disconnected)
+                    log("Bluetooth disconnesso")
+                }
+            }
+
+            override fun onDataReceived(data: ByteArray) {
+                runOnUiThread {
+                    log("dati Bluetooth ricevuti: ${data.size} byte")
+                }
+            }
+
+            override fun onError(msg: String) {
+                runOnUiThread {
+                    tvBtStatus?.text = getString(R.string.bluetooth_error, msg)
+                    log("errore Bluetooth: $msg")
+                }
+            }
+        })
+
+        btnBtScan?.setOnClickListener {
+            discoveredDevices.clear()
+            tvBtDevices?.text = getString(R.string.bluetooth_devices)
+            tvBtStatus?.text = getString(R.string.bluetooth_scanning)
+            bluetoothManager?.startDiscovery()
+        }
+
+        btnBtEnable?.setOnClickListener {
+            bluetoothManager?.requestEnable()
+        }
+
+        btnBtConnect?.setOnClickListener {
+            val device = discoveredDevices.firstOrNull()
+            if (device != null) {
+                bluetoothManager?.connect(device)
+            }
+        }
 
         btnConnect.setOnClickListener {
             val addr = edAddress.text.toString().trim()
@@ -98,6 +213,21 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
         }
 
         btnStopEngine.setOnClickListener { stopEngine() }
+    }
+
+    /** Gestisce l'esito della richiesta di abilitazione Bluetooth. */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == BluetoothManager.REQUEST_ENABLE_BT) {
+            val enabled = resultCode == android.app.Activity.RESULT_OK
+            runOnUiThread {
+                tvBtStatus?.text = if (enabled) getString(R.string.bluetooth_connected)
+                else getString(R.string.bluetooth_disconnected)
+                btnBtScan?.isEnabled = enabled
+                btnBtConnect?.isEnabled = enabled && discoveredDevices.isNotEmpty()
+            }
+            if (enabled) log("Bluetooth abilitato") else log("Bluetooth non abilitato")
+        }
     }
 
     private fun startEngine() {

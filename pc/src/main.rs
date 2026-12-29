@@ -1,6 +1,7 @@
 //! Punto di ingresso dell'applicazione PC.
 
 mod app;
+mod discovery;
 mod runner;
 
 slint::include_modules!();
