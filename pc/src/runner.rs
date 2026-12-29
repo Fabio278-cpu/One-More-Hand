@@ -5,7 +5,7 @@
 
 use omh_core::{Error, Result};
 use std::path::PathBuf;
-use tokio::io::AsyncBufReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt};
 
 pub struct LlamaCliRunner {
     pub cli_path: PathBuf,
@@ -19,7 +19,9 @@ pub struct InferenceResult {
 
 impl LlamaCliRunner {
     pub fn new<P: Into<PathBuf>>(cli_path: P) -> Self {
-        Self { cli_path: cli_path.into() }
+        Self {
+            cli_path: cli_path.into(),
+        }
     }
 
     /// Esegue un'inferenza locale. Restituisce il testo generato e, se
@@ -38,36 +40,43 @@ impl LlamaCliRunner {
             )));
         }
         if model.is_empty() {
-            return Err(Error::Model(
-                "percorso modello GGUF non specificato".into(),
-            ));
+            return Err(Error::Model("percorso modello GGUF non specificato".into()));
         }
 
         let mut child = tokio::process::Command::new(&self.cli_path)
             .args([
-                "-m", model,
-                "-p", prompt,
-                "-n", &n_predict.to_string(),
-                "--temp", &temperature.to_string(),
-                "--verbose-prompt", "no",
+                "-m",
+                model,
+                "-p",
+                prompt,
+                "-n",
+                &n_predict.to_string(),
+                "--temp",
+                &temperature.to_string(),
+                "--verbose-prompt",
+                "no",
             ])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| Error::Model(format!("avvio llama-cli: {e}")))?;
 
-        let mut stdout = child
+        let stdout = child
             .stdout
             .take()
             .ok_or_else(|| Error::Model("llama-cli senza stdout".into()))?;
-        let mut stderr = child
+        let stderr = child
             .stderr
             .take()
             .ok_or_else(|| Error::Model("llama-cli senza stderr".into()))?;
 
         let mut text = String::new();
         let mut lines = tokio::io::BufReader::new(stdout).lines();
-        while let Some(line) = lines.next_line().await.map_err(|e| Error::Model(format!("lettura stdout: {e}")))? {
+        while let Some(line) = lines
+            .next_line()
+            .await
+            .map_err(|e| Error::Model(format!("lettura stdout: {e}")))?
+        {
             text.push_str(&line);
             text.push('\n');
         }

@@ -1,23 +1,23 @@
-import { VerticalBox, HorizontalBox, Text, LineEdit, Button, ScrollArea, GroupBox } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, LineEdit, Button, ScrollView, GroupBox } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
     title: "One More Hand — PC";
     width: 1200px;
     height: 800px;
 
-    property <string> listen_addr: "0.0.0.0:8764";
-    property <string> phone_addr: "127.0.0.1:8764";
-    property <string> llama_cli_path: "";
-    property <string> model_path: "";
-    property <string> status_text: "Server in attesa di connessione";
-    property <bool> phone_connected: false;
-    property <string> mode_label: "Solo PC";
-    property <string> chat_text: "";
-    property <string> prompt_text: "";
-    property <string> phone_metrics: "Telefono: non connesso";
-    property <string> log_text: "";
-    property <bool> pairing_visible: false;
-    property <string> sas_text: "";
+    in-out property <string> listen_addr: "0.0.0.0:8764";
+    in-out property <string> phone_addr: "127.0.0.1:8764";
+    in-out property <string> llama_cli_path: "";
+    in-out property <string> model_path: "";
+    in-out property <string> status_text: "Server in attesa di connessione";
+    in-out property <bool> phone_connected: false;
+    in-out property <string> mode_label: "Solo PC";
+    in-out property <string> chat_text: "";
+    in-out property <string> prompt_text: "";
+    in-out property <string> phone_metrics: "Telefono: non connesso";
+    in-out property <string> log_text: "";
+    in-out property <bool> pairing_visible: false;
+    in-out property <string> sas_text: "";
 
     callback listen_addr_changed(string);
     callback phone_addr_changed(string);
@@ -40,12 +40,12 @@ export component MainWindow inherits Window {
                 Text { text: "Ascolta su:"; width: 70px; }
                 LineEdit {
                     text: root.listen_addr;
-                    edited => { root.listen_addr_changed(it); }
+                    edited(text) => { root.listen_addr_changed(text); }
                 }
                 Text { text: "Telefono:"; width: 60px; }
                 LineEdit {
                     text: root.phone_addr;
-                    edited => { root.phone_addr_changed(it); }
+                    edited(text) => { root.phone_addr_changed(text); }
                 }
                 Button { text: "Ricarica"; clicked => { root.refresh_metrics(); } }
             }
@@ -53,12 +53,12 @@ export component MainWindow inherits Window {
                 Text { text: "llama-cli:"; width: 60px; }
                 LineEdit {
                     text: root.llama_cli_path;
-                    edited => { root.llama_cli_path_changed(it); }
+                    edited(text) => { root.llama_cli_path_changed(text); }
                 }
                 Text { text: "Modello GGUF:"; width: 70px; }
                 LineEdit {
                     text: root.model_path;
-                    edited => { root.model_path_changed(it); }
+                    edited(text) => { root.model_path_changed(text); }
                 }
             }
             Text { text: "Collegamento: USB-C (tethering o adb reverse tcp:8764 tcp:8764) o Wi-Fi. Offline dopo il download dei modelli."; }
@@ -71,13 +71,13 @@ export component MainWindow inherits Window {
                 Button { text: "Modello condiviso (RPC cifrato)"; clicked => { root.select_mode("SharedRpc"); } }
                 Button { text: "Compiti separati"; clicked => { root.select_mode("SplitTasks"); } }
             }
-            Text { text: root.mode_label; font-weight: bold; }
+            Text { text: root.mode_label; font-weight: 700; }
             Text { text: "Se il telefono si scollega, il PC prosegue da solo."; }
         }
 
         GroupBox { title: "Abbinamento telefono"; visible: root.pairing_visible;
             Text { text: "Confronta questo SAS con quello mostrato sul telefono:"; }
-            Text { text: root.sas_text; font-size: 26px; font-weight: bold; color: #1a73e8; }
+            Text { text: root.sas_text; font-size: 26px; font-weight: 700; color: #1a73e8; }
             HorizontalBox { spacing: 8px;
                 Button { text: "Conferma"; clicked => { root.pairing_confirm(); } }
                 Button { text: "Rifiuta"; clicked => { root.pairing_reject(); } }
@@ -85,7 +85,7 @@ export component MainWindow inherits Window {
         }
 
         GroupBox { title: "Chat AI";
-            ScrollArea {
+            ScrollView {
                 VerticalBox { spacing: 4px;
                     Text { text: root.chat_text; }
                 }
@@ -93,7 +93,7 @@ export component MainWindow inherits Window {
             HorizontalBox { spacing: 6px;
                 LineEdit {
                     text: root.prompt_text;
-                    edited => { root.prompt_text = it; }
+                    edited(text) => { root.prompt_text = text; }
                 }
                 Button { text: "Invia"; clicked => { root.send_prompt(root.prompt_text); } }
             }
@@ -110,7 +110,7 @@ export component MainWindow inherits Window {
         }
 
         GroupBox { title: "Log";
-            ScrollArea {
+            ScrollView {
                 Text { text: root.log_text; font-family: "monospace"; }
             }
         }
