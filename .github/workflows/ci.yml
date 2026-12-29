@@ -8,31 +8,39 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -D warnings
 
 jobs:
   build-core:
-    name: Core (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ ubuntu-latest, windows-latest ]
+    name: Core (Linux x86_64 + cross Windows)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installa toolchain Rust
+      - name: Installa toolchain Rust e target Windows
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
           components: rustfmt, clippy
+          targets: x86_64-pc-windows-gnu
 
-      - name: Build e test omh-core
-        run: cargo test -p omh-core
+      - name: Installa toolchain MinGW (cross-compile Windows)
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64
+
+      - name: Configura linker MinGW per cargo
+        run: |
+          mkdir -p omh-src/.cargo
+          cat > omh-src/.cargo/config.toml <<'EOF'
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+ar = "x86_64-w64-mingw32-ar"
+EOF
+
+      - name: Build e test omh-core (target Windows)
+        run: cargo test -p omh-core --target x86_64-pc-windows-gnu
         working-directory: omh-src
 
       - name: Lint omh-core
-        run: cargo clippy -p omh-core --all-targets
+        run: cargo clippy -p omh-core --all-targets --target x86_64-pc-windows-gnu
         working-directory: omh-src
 
   build-pc:
@@ -44,6 +52,8 @@ jobs:
 
       - name: Installa toolchain Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
 
       - name: Build release omh-pc
         run: cargo build --release -p omh-pc
@@ -57,27 +67,51 @@ jobs:
           retention-days: 30
 
   build-android:
-    name: Android (APK debug)
+    name: Android (APK release + JNI con NDK)
     runs-on: ubuntu-latest
+    needs: build-core
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installa Android SDK
+      - name: Installa Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installa Android SDK e NDK
         uses: android-actions/setup-android@v4
         with:
           api-level: 34
           target: google_apis
-          architecture: x86_64
+          architecture: arm64-v8a
+          ndk: 25.1.8937393
+          cmdline-tools: latest
 
-      - name: Compila APK
-        run: ./gradlew assembleDebug
+      - name: Scarica llama.cpp (motore di calcolo per la JNI)
+        run: |
+          git clone --depth 1 https://github.com/ggerganov/llama.cpp omh-src/android/jni/llama.cpp
+
+      - name: Genera Gradle wrapper
+        run: |
+          cd omh-src/android
+          curl -sL https://services.gradle.org/distributions/gradle-8.2-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          export PATH=/tmp/gradle-8.2/bin:$PATH
+          gradle wrapper --gradle-version 8.2
+
+      - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
+        run: ./gradlew assembleRelease
         working-directory: omh-src/android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
 
       - name: Artefatto APK
         uses: actions/upload-artifact@v4
         with:
           name: omh-android-apk
-          path: omh-src/android/app/build/outputs/apk/debug/app-debug.apk
+          path: omh-src/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
   release:

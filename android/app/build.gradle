@@ -13,6 +13,17 @@ android {
         targetSdk 34
         versionCode 1
         versionName '0.0.1'
+        ndk {
+            // Arm64 è l'ABI principale dei telefoni Android recenti.
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    // Binding JNI nativo (stadio 4): compilato con l'NDK, linkato contro llama.cpp.
+    externalNativeBuild {
+        cmake {
+            path "../jni/CMakeLists.txt"
+        }
     }
 
     buildTypes {

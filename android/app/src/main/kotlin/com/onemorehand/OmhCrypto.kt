@@ -29,6 +29,10 @@ object OmhCrypto {
     private const val AES_GCM = "AES/GCM/NoPadding"
     const val SAS_DIGITS: Int = 6
 
+    /** Ordina due chiavi pubbliche in ordine canonico (lessicografico) così che entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF indipendentemente dal ruolo. Specchio di `canonical_order` in `core/src/crypto.rs`. */
+    private fun canonicalOrder(a: ByteArray, b: ByteArray): Pair<ByteArray, ByteArray> =
+        if (a.toList() <= b.toList()) Pair(a, b) else Pair(b, a)
+
     private val RNG = SecureRandom()
 
     fun randomBytes(n: Int): ByteArray {
@@ -45,7 +49,8 @@ object OmhCrypto {
      * il segreto Diffie-Hellman è lo stesso (nessun attacco MITM).
      */
     fun sasDigits(shared: ByteArray, pkOurs: ByteArray, pkTheirs: ByteArray): Int {
-        val d = sha256(shared + pkOurs + pkTheirs + "OneMoreHand-SAS-v1".toByteArray(StandardCharsets.UTF_8))
+        val (first, second) = canonicalOrder(pkOurs, pkTheirs)
+        val d = sha256(shared + first + second + "OneMoreHand-SAS-v1".toByteArray(StandardCharsets.UTF_8))
         var n = (d[0].toInt() and 0xFF) or ((d[1].toInt() and 0xFF) shl 8) or
             ((d[2].toInt() and 0xFF) shl 16) or ((d[3].toInt() and 0xFF) shl 24)
         val unsigned = if (n < 0) n + 0x1_0000_0000 else n
@@ -109,7 +114,9 @@ object OmhCrypto {
      * HKDF-SHA256(ikm=segretoDH, salt=pkOurs||pkTheirs, info="omh-channel-v1")
      */
     fun deriveSessionKey(shared: ByteArray, pkOurs: ByteArray, pkTheirs: ByteArray): ByteArray {
-        val salt = pkOurs + pkTheirs
+        // Sale HKDF con chiavi in ordine canonico: identico su entrambi i lati.
+        val (first, second) = canonicalOrder(pkOurs, pkTheirs)
+        val salt = first + second
         return hkdfSha256(shared, salt, "omh-channel-v1".toByteArray(StandardCharsets.UTF_8), 32)
     }
 
