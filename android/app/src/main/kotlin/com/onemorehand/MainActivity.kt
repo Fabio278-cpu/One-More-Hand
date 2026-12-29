@@ -278,6 +278,41 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             return
         } catch (_: Exception) {}
         try {
+            val req = OmhCodec.decodeComputeRequest(plain)
+            val text = String(req.prompt, java.nio.charset.StandardCharsets.UTF_8)
+            val channel = ChannelStore.channel
+                ?: throw IllegalStateException("canale cifrato mancante")
+            val response = if (llama.isAvailable() && engineCtx != 0L && engineRunning) {
+                val nPredict = req.params.get("n_predict")?.toIntOrNull() ?: 128
+                val temperature = req.params.get("temperature")?.toFloatOrNull() ?: 0.7f
+                val generated = llama.llamaGenerate(engineCtx, text, nPredict, temperature)
+                ComputeResponse(
+                    req.taskType,
+                    generated.toByteArray(java.nio.charset.StandardCharsets.UTF_8),
+                    -1,
+                    0.0,
+                    "Telefono (JNI)",
+                )
+            } else {
+                ComputeResponse(
+                    req.taskType,
+                    "errore: motore nativo non disponibile".toByteArray(java.nio.charset.StandardCharsets.UTF_8),
+                    -1,
+                    0.0,
+                    "errore",
+                )
+            }
+            val encrypted = OmhCrypto.aesGcmEncrypt(
+                channel.key,
+                channel.txSeq.getAndIncrement(),
+                channel.fixedNonce,
+                OmhCodec.encodeComputeResponse(response),
+            )
+            client?.send(OmhCodec.encodeFrame(encrypted))
+            log("ComputeResponse inviato al PC (${response.engine})")
+            return
+        } catch (_: Exception) {}
+        try {
             val m = OmhCodec.decodeMetrics(plain)
             tvMetrics.text = buildString {
                 append("RAM ${m.ramUsedMb}/${m.ramTotalMb} MB\n")
