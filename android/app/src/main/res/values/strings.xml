@@ -24,4 +24,23 @@
     <string name="msg_pairing_fail">Abbinamento fallito: SAS non corrispondente.</string>
     <string name="msg_disconnected">Telefono disconnesso.</string>
     <string name="err_no_connection">Nessuna connessione al PC.</string>
+
+    <!-- Wi-Fi scoperta (tappa 6) -->
+    <string name="wifi_discover">Scopri PC in Wi-Fi</string>
+    <string name="wifi_discovering">Ricerca PC in rete Wi-Fi...</string>
+    <string name="wifi_found">PC trovato: %1$s (%2$s:%3$d)</string>
+    <string name="wifi_none">Nessun PC trovato in Wi-Fi</string>
+    <string name="wifi_not_available">Wi-Fi non disponibile</string>
+    <string name="bluetooth_scanning">Scansione Bluetooth in corso...</string>
+
+    <!-- Bluetooth (tappa 6) -->
+    <string name="bluetooth">Bluetooth (comandi e stato)</string>
+    <string name="bluetooth_scan">Scansiona dispositivi</string>
+    <string name="bluetooth_enable">Abilita Bluetooth</string>
+    <string name="bluetooth_devices">Dispositivi trovati</string>
+    <string name="bluetooth_connect">Connetti</string>
+    <string name="bluetooth_connected">Bluetooth connesso</string>
+    <string name="bluetooth_disconnected">Bluetooth disconnesso</string>
+    <string name="bluetooth_not_available">Bluetooth non disponibile</string>
+    <string name="bluetooth_error">Errore Bluetooth: %1$s</string>
 </resources>
