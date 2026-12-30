@@ -55,7 +55,7 @@ class TcpClient(
     fun send(frame: ByteArray) {
         synchronized(outQueue) {
             outQueue.addLast(frame)
-            outQueue.notify()
+            outQueue.notifyAll()
         }
     }
 
@@ -87,7 +87,8 @@ class TcpClient(
 
     private fun writeLoop() {
         thread(name = "omh-tcp-write") {
-            val output = outWriter ?: return
+            val output = outWriter
+            if (output == null) return@thread
             try {
                 while (running) {
                     val frame: ByteArray? = synchronized(outQueue) {

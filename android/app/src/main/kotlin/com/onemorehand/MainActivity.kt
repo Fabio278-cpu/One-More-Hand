@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputEditText
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
@@ -174,7 +175,8 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             val parts = addr.split(":")
             if (parts.size != 2) { log("indirizzo invalido (usa host:porta)"); return@setOnClickListener }
             val host = parts[0]
-            val port = parts[1].toIntOrNull() ?: { log("porta invalida"); return@setOnClickListener }
+            val port = parts[1].toIntOrNull()
+            if (port == null) { log("porta invalida"); return@setOnClickListener }
             log("connessione a $addr ...")
             client = TcpClient(host, port, this)
             client!!.connect()
@@ -375,11 +377,11 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                         ?: throw IllegalStateException("canale cifrato mancante")
                     val plain = OmhCrypto.aesGcmDecrypt(
                         channel.key,
-                        channel.rxSeq,
+                        channel.rxSeq.get(),
                         channel.fixedNonce,
                         payload,
                     )
-                    channel.rxSeq += 1
+                    channel.rxSeq.incrementAndGet()
                     dispatchPlain(plain)
                 } catch (e: Exception) {
                     log("decodifica frame cifrato: ${e.message}")
@@ -456,7 +458,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             return
         } catch (_: Exception) {}
         try {
-            val _ = OmhCodec.decodePong(plain) // keep-alive
+            OmhCodec.decodePong(plain) // keep-alive
             return
         } catch (_: Exception) {}
     }

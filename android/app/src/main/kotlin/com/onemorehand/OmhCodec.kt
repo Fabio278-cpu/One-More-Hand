@@ -11,10 +11,10 @@ import java.nio.charset.StandardCharsets
  * I numeri di campo (tag) sono identici su entrambe le piattaforme.
  */
 object Proto {
-    private const val WIRE_VARINT = 0
-    private const val WIRE_FIXED64 = 1
-    private const val WIRE_BYTES = 2
-    private const val WIRE_FIXED32 = 5
+    const val WIRE_VARINT = 0
+    const val WIRE_FIXED64 = 1
+    const val WIRE_BYTES = 2
+    const val WIRE_FIXED32 = 5
 
     fun tag(field: Int, wire: Int) = (field shl 3) or wire
 
@@ -42,13 +42,22 @@ object Proto {
     fun encodeString(field: Int, value: String): ByteArray =
         encodeBytes(field, value.toByteArray(StandardCharsets.UTF_8))
 
-    fun encodeInt64(field: Int, value: Long): ByteArray = encodeBytes(field, encodeVarint(value))
+    fun encodeInt64(field: Int, value: Long): ByteArray =
+        java.io.ByteArrayOutputStream().use { out ->
+            out.write(tag(field, WIRE_VARINT))
+            out.write(encodeVarint(value))
+            out.toByteArray()
+        }
 
     fun encodeDouble(field: Int, value: Double): ByteArray =
         encodeFixed64(field, java.lang.Double.doubleToRawLongBits(value))
 
     fun encodeBool(field: Int, value: Boolean): ByteArray =
-        encodeBytes(field, encodeVarint(if (value) 1L else 0L))
+        java.io.ByteArrayOutputStream().use { out ->
+            out.write(tag(field, WIRE_VARINT))
+            out.write(encodeVarint(if (value) 1L else 0L))
+            out.toByteArray()
+        }
 
     fun encodeFixed64(field: Int, value: Long): ByteArray =
         java.io.ByteArrayOutputStream().use { out ->
@@ -69,7 +78,7 @@ object Proto {
         return out.toByteArray()
     }
 
-    class Parser private constructor(private val buf: ByteArray, private var pos: Int = 0) {
+    class Parser internal constructor(private val buf: ByteArray, var pos: Int = 0) {
         fun readVarint(): Long {
             var result = 0L
             var shift = 0
@@ -185,7 +194,7 @@ data class Status(
     val activeModel: String,
 )
 
-data class Disconnect
+class Disconnect
 
 data class Ping(
     val timestampMs: Long,
@@ -213,11 +222,13 @@ fun encodePairResponse(m: PairResponse): ByteArray =
 
 fun encodePairConfirm(m: PairConfirm): ByteArray = Proto.encodeBytes(1, m.sasConfirm)
 
-fun encodePairResult(m: PairResult): ByteArray = buildByteArray {
-    add(Proto.tag(1, Proto.WIRE_VARINT).toByte())
-    addAll(Proto.encodeVarint(if (m.ok) 1L else 0L))
-    addAll(Proto.encodeString(2, m.reason))
-}
+fun encodePairResult(m: PairResult): ByteArray =
+    java.io.ByteArrayOutputStream().use { out ->
+        out.write(Proto.tag(1, Proto.WIRE_VARINT))
+        out.write(Proto.encodeVarint(if (m.ok) 1L else 0L))
+        out.write(Proto.encodeString(2, m.reason))
+        out.toByteArray()
+    }
 
 fun encodeComputeRequest(m: ComputeRequest): ByteArray =
     Proto.encodeString(1, m.taskType) +
