@@ -24,7 +24,7 @@ object Proto {
         while (true) {
             var b = (v and 0x7F).toByte()
             v = v.ushr(7)
-            if (v != 0L) b = (b or 0x80).toByte()
+            if (v != 0L) b = (b.toInt() or 0x80).toByte()
             out.write(b.toInt())
             if (v == 0L) break
         }
