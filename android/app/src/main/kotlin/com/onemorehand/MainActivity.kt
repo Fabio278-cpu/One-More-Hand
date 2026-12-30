@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
     private fun dispatchFrameUi(payload: ByteArray) {
         // PairResult è l'ultimo messaggio del pairing: viaggia sempre in chiaro
         // (tag campo 1 = 0x08), indipendentemente dallo stato in cui ci troviamo.
-        if payload.firstOrNull() == 0x08 {
+        if (payload.firstOrNull() == 0x08.toByte()) {
             try {
                 val result = OmhCodec.decodePairResult(payload)
                 if (result.ok) {
