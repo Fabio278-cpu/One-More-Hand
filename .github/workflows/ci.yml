@@ -125,11 +125,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Scarica artefatti
+      - name: Scarica artefatto PC
         uses: actions/download-artifact@v4
         with:
-          path: dist
-          merge-multiple: true
+          name: omh-pc-windows
+          path: dist/pc
+
+      - name: Scarica artefatto Android
+        uses: actions/download-artifact@v4
+        with:
+          name: omh-android-apk
+          path: dist/android
 
       - name: Calcola SHA-256
         run: |
