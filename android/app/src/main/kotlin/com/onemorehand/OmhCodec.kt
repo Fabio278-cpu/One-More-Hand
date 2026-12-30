@@ -85,7 +85,7 @@ object Proto {
             while (true) {
                 val b = buf[pos].toInt() and 0xFF
                 pos++
-                result or= (b and 0x7F).shl(shift)
+                result = result or (b and 0x7F).shl(shift).toLong()
                 if (b and 0x80 == 0) return result
                 shift += 7
             }

@@ -30,6 +30,7 @@ class TcpClient(
     private val socket = Socket()
     private var outWriter: java.io.OutputStream? = null
     private val outQueue = java.util.ArrayDeque<ByteArray>()
+    private val outMonitor = Any()
     private var running = false
 
     fun connect() {
@@ -53,9 +54,9 @@ class TcpClient(
 
     /** Mette in coda un frame già incodificato (es. output di OmhCodec.encodeFrame). */
     fun send(frame: ByteArray) {
-        synchronized(outQueue) {
+        synchronized(outMonitor) {
             outQueue.addLast(frame)
-            outQueue.notifyAll()
+            outMonitor.notifyAll()
         }
     }
 
@@ -91,8 +92,8 @@ class TcpClient(
             if (output == null) return@thread
             try {
                 while (running) {
-                    val frame: ByteArray? = synchronized(outQueue) {
-                        while (outQueue.isEmpty() && running) outQueue.wait()
+                    val frame: ByteArray? = synchronized(outMonitor) {
+                        while (outQueue.isEmpty() && running) outMonitor.wait()
                         outQueue.pollFirst()
                     }
                     if (frame != null) {

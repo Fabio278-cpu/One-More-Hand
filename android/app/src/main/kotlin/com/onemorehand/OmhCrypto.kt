@@ -62,7 +62,7 @@ object OmhCrypto {
         val d = sha256(shared + first + second + "OneMoreHand-SAS-v1".toByteArray(StandardCharsets.UTF_8))
         var n = (d[0].toInt() and 0xFF) or ((d[1].toInt() and 0xFF) shl 8) or
             ((d[2].toInt() and 0xFF) shl 16) or ((d[3].toInt() and 0xFF) shl 24)
-        val unsigned = if (n < 0) n + 0x1_0000_0000 else n
+        val unsigned = if (n < 0) n.toLong() + 0x1_0000_0000L else n.toLong()
         return (unsigned % 1_000_000).toInt()
     }
 
