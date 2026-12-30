@@ -107,7 +107,6 @@ Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring mo
     struct llama_model_params model_params = llama_model_default_params();
     struct llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = 2048;
-    ctx_params.seed = -1;
 
     g_model = llama_load_model_from_file(path, model_params);
     (*env)->ReleaseStringUTFChars(env, modelPath, path);
