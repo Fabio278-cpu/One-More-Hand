@@ -1,6 +1,6 @@
 [package]
 name = "omh-pc"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 authors = ["Fin"]
 description = "Interfaccia PC di One More Hand (Slint): chat AI, monitor telefono, pairing, scheduler e runner llama.cpp locale."
