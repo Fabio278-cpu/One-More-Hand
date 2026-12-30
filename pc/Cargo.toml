@@ -1,6 +1,6 @@
 [package]
 name = "omh-pc"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 authors = ["Fin"]
 description = "Interfaccia PC di One More Hand (Slint): chat AI, monitor telefono, pairing, scheduler e runner llama.cpp locale."
@@ -10,7 +10,7 @@ repository = "https://github.com/Fin/one-more-hand"
 [dependencies]
 omh-core = { path = "../core" }
 prost = "0.12"
-slint = "1.9"
+slint = "=1.9.2"
 tokio = { version = "1", features = ["rt", "macros", "full"] }
 aes-gcm = "0.10"
 bytes = "1"
@@ -18,6 +18,3 @@ anyhow = "1"
 log = "0.4"
 env_logger = "0.11"
 rand = "0.8"
-
-[build-dependencies]
-slint-build = "1.9"

@@ -51,9 +51,9 @@ object MetricsReader {
             ramTotalMb = mem.total,
             ramUsedMb = mem.used,
             cpuPercent = cpu,
-            batteryLevelPercent = batt.first,
-            batteryCharging = batt.second.first,
-            temperatureC = batt.second.second,
+            batteryLevelPercent = batt.level,
+            batteryCharging = batt.charging,
+            temperatureC = batt.temp,
             connMbps = net,
         )
     }
@@ -63,13 +63,12 @@ object MetricsReader {
     private fun readMemory(): Memory {
         var total = 0L; var available = 0L
         BufferedReader(FileReader("/proc/meminfo")).use { reader ->
-            var line = reader.readLine()
-            while (line != null) {
+            var line: String?
+            while ({ line = reader.readLine(); line != null }()) {
                 when {
                     line.startsWith("MemTotal:") -> total = parseKb(line)
                     line.startsWith("MemAvailable:") -> available = parseKb(line)
                 }
-                line = reader.readLine()
             }
         }
         return Memory(total, total - available.coerceAtMost(total))
@@ -113,10 +112,10 @@ object MetricsReader {
     private fun readBattery(context: Context): Pair<Int, Pair<Boolean, Int>> {
         // (livello, (carica, temperatura decimi °C))
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val tempDeci = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        val tempDeci = intent?.getIntExtra(BatteryManager.EXTRA_TEMP, 0)
         val levelPct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
         val charging = plugged != 0
         val tempC = (tempDeci / 10).coerceAtLeast(0)

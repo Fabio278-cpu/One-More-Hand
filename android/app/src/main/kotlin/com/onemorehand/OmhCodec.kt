@@ -11,10 +11,10 @@ import java.nio.charset.StandardCharsets
  * I numeri di campo (tag) sono identici su entrambe le piattaforme.
  */
 object Proto {
-    const val WIRE_VARINT = 0
-    const val WIRE_FIXED64 = 1
-    const val WIRE_BYTES = 2
-    const val WIRE_FIXED32 = 5
+    private const val WIRE_VARINT = 0
+    private const val WIRE_FIXED64 = 1
+    private const val WIRE_BYTES = 2
+    private const val WIRE_FIXED32 = 5
 
     fun tag(field: Int, wire: Int) = (field shl 3) or wire
 
@@ -24,8 +24,8 @@ object Proto {
         while (true) {
             var b = (v and 0x7F).toByte()
             v = v.ushr(7)
-            if (v != 0L) b = (b.toInt() or 0x80).toByte()
-            out.write(b.toInt())
+            if (v != 0L) b = (b or 0x80).toByte()
+            out.write(b)
             if (v == 0L) break
         }
         return out.toByteArray()
@@ -42,22 +42,13 @@ object Proto {
     fun encodeString(field: Int, value: String): ByteArray =
         encodeBytes(field, value.toByteArray(StandardCharsets.UTF_8))
 
-    fun encodeInt64(field: Int, value: Long): ByteArray =
-        java.io.ByteArrayOutputStream().use { out ->
-            out.write(tag(field, WIRE_VARINT))
-            out.write(encodeVarint(value))
-            out.toByteArray()
-        }
+    fun encodeInt64(field: Int, value: Long): ByteArray = encodeBytes(field, encodeVarint(value))
 
     fun encodeDouble(field: Int, value: Double): ByteArray =
         encodeFixed64(field, java.lang.Double.doubleToRawLongBits(value))
 
     fun encodeBool(field: Int, value: Boolean): ByteArray =
-        java.io.ByteArrayOutputStream().use { out ->
-            out.write(tag(field, WIRE_VARINT))
-            out.write(encodeVarint(if (value) 1L else 0L))
-            out.toByteArray()
-        }
+        encodeBytes(field, encodeVarint(if (value) 1L else 0L))
 
     fun encodeFixed64(field: Int, value: Long): ByteArray =
         java.io.ByteArrayOutputStream().use { out ->
@@ -78,14 +69,14 @@ object Proto {
         return out.toByteArray()
     }
 
-    class Parser internal constructor(private val buf: ByteArray, var pos: Int = 0) {
+    class Parser private constructor(private val buf: ByteArray, private var pos: Int = 0) {
         fun readVarint(): Long {
             var result = 0L
             var shift = 0
             while (true) {
                 val b = buf[pos].toInt() and 0xFF
                 pos++
-                result = result or (b and 0x7F).shl(shift).toLong()
+                result or= (b and 0x7F).shl(shift)
                 if (b and 0x80 == 0) return result
                 shift += 7
             }
@@ -194,7 +185,7 @@ data class Status(
     val activeModel: String,
 )
 
-class Disconnect
+data class Disconnect
 
 data class Ping(
     val timestampMs: Long,
@@ -222,13 +213,11 @@ fun encodePairResponse(m: PairResponse): ByteArray =
 
 fun encodePairConfirm(m: PairConfirm): ByteArray = Proto.encodeBytes(1, m.sasConfirm)
 
-fun encodePairResult(m: PairResult): ByteArray =
-    java.io.ByteArrayOutputStream().use { out ->
-        out.write(Proto.tag(1, Proto.WIRE_VARINT))
-        out.write(Proto.encodeVarint(if (m.ok) 1L else 0L))
-        out.write(Proto.encodeString(2, m.reason))
-        out.toByteArray()
-    }
+fun encodePairResult(m: PairResult): ByteArray = buildByteArray {
+    add(Proto.tag(1, Proto.WIRE_VARINT).toByte())
+    addAll(Proto.encodeVarint(if (m.ok) 1L else 0L))
+    addAll(Proto.encodeString(2, m.reason))
+}
 
 fun encodeComputeRequest(m: ComputeRequest): ByteArray =
     Proto.encodeString(1, m.taskType) +
@@ -459,50 +448,6 @@ fun decodePong(buf: ByteArray): Pong {
 
 fun encodeFrame(payload: ByteArray): ByteArray =
     ByteBuffer.allocate(4 + payload.size).order(ByteOrder.BIG_ENDIAN).putInt(payload.size).put(payload).array()
-
-/** API compatibile con il resto dell'app; delega alle funzioni top-level del codec. */
-object OmhCodec {
-    fun encodeFrame(payload: ByteArray) = com.onemorehand.encodeFrame(payload)
-    fun encodeHello(value: Hello) = com.onemorehand.encodeHello(value)
-    fun encodeHelloAck(value: HelloAck) = com.onemorehand.encodeHelloAck(value)
-    fun encodePairRequest(value: PairRequest) = com.onemorehand.encodePairRequest(value)
-    fun encodePairResponse(value: PairResponse) = com.onemorehand.encodePairResponse(value)
-    fun encodePairConfirm(value: PairConfirm) = com.onemorehand.encodePairConfirm(value)
-    fun encodePairResult(value: PairResult) = com.onemorehand.encodePairResult(value)
-    fun encodeComputeRequest(value: ComputeRequest) = com.onemorehand.encodeComputeRequest(value)
-    fun encodeComputeResponse(value: ComputeResponse) = com.onemorehand.encodeComputeResponse(value)
-    fun encodeMetrics(value: Metrics) = com.onemorehand.encodeMetrics(value)
-    fun encodeMetrics(value: DeviceMetrics) = com.onemorehand.encodeMetrics(
-        Metrics(
-            ramTotalMb = value.ramTotalMb,
-            ramUsedMb = value.ramUsedMb,
-            cpuPercent = value.cpuPercent,
-            batteryLevel = value.batteryLevelPercent,
-            batteryCharging = value.batteryCharging,
-            temperatureC = value.temperatureC,
-            connMbps = value.connMbps,
-            deviceId = value.deviceId,
-            os = value.os,
-        )
-    )
-    fun encodeStatus(value: Status) = com.onemorehand.encodeStatus(value)
-    fun encodeDisconnect() = com.onemorehand.encodeDisconnect()
-    fun encodePing(value: Ping) = com.onemorehand.encodePing(value)
-    fun encodePong(value: Pong) = com.onemorehand.encodePong(value)
-
-    fun decodeHello(payload: ByteArray) = com.onemorehand.decodeHello(payload)
-    fun decodeHelloAck(payload: ByteArray) = com.onemorehand.decodeHelloAck(payload)
-    fun decodePairRequest(payload: ByteArray) = com.onemorehand.decodePairRequest(payload)
-    fun decodePairResponse(payload: ByteArray) = com.onemorehand.decodePairResponse(payload)
-    fun decodePairConfirm(payload: ByteArray) = com.onemorehand.decodePairConfirm(payload)
-    fun decodePairResult(payload: ByteArray) = com.onemorehand.decodePairResult(payload)
-    fun decodeComputeRequest(payload: ByteArray) = com.onemorehand.decodeComputeRequest(payload)
-    fun decodeComputeResponse(payload: ByteArray) = com.onemorehand.decodeComputeResponse(payload)
-    fun decodeMetrics(payload: ByteArray) = com.onemorehand.decodeMetrics(payload)
-    fun decodeStatus(payload: ByteArray) = com.onemorehand.decodeStatus(payload)
-    fun decodePing(payload: ByteArray) = com.onemorehand.decodePing(payload)
-    fun decodePong(payload: ByteArray) = com.onemorehand.decodePong(payload)
-}
 
 /**
  * Decodifica un frame da un buffer che può contenere frame parziali o multipli.

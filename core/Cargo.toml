@@ -1,6 +1,6 @@
 [package]
 name = "omh-core"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 authors = ["Fin"]
 description = "Nucleo condiviso di One More Hand: protocollo, trasporto, cifratura, misure, scheduler e selezione modelli."

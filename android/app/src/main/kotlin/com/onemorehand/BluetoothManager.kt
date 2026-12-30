@@ -26,16 +26,12 @@ import kotlin.concurrent.thread
  *   BLUETOOTH_CONNECT, BLUETOOTH_SCAN (runtime, da richiedere all'utente)
  *   BLUETOOTH, BLUETOOTH_ADMIN (manifest, legacy)
  */
-class BluetoothManager(
-    private val activity: Activity,
-    private val callbacks: Callbacks,
-) {
+class BluetoothManager(private val activity: Activity) {
 
     /** UUID SPP (Serial Port Profile) standard per RFCOMM. */
     companion object {
         const val SPP_UUID_STRING = "00001101-0000-1000-8000-00805F9B34FB"
         val SPP_UUID: UUID = UUID.fromString(SPP_UUID_STRING)
-        const val REQUEST_ENABLE_BT = 1001
     }
 
     interface Callbacks {
@@ -49,6 +45,7 @@ class BluetoothManager(
     }
 
     private val adapter: BluetoothAdapter? = BluetoothAdapter.getDefaultAdapter()
+    private val callbacks: Callbacks
     private var socket: BluetoothSocket? = null
     private var inputStream: InputStream? = null
     private var outputStream: OutputStream? = null
@@ -72,7 +69,8 @@ class BluetoothManager(
         }
     }
 
-    init {
+    constructor(activity: Activity, callbacks: Callbacks) : this(activity) {
+        this.callbacks = callbacks
         val filter = IntentFilter()
         filter.addAction(BluetoothDevice.ACTION_FOUND)
         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
@@ -201,4 +199,7 @@ class BluetoothManager(
         }
     }
 
+    companion object {
+        private const val REQUEST_ENABLE_BT = 1001
+    }
 }

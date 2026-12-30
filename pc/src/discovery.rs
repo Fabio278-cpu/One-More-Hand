@@ -7,7 +7,8 @@
 //!
 //! Porta beacon: 8765 (diversa dalla porta TCP di comando 8764, per non confliggere).
 
-use omh_core::{Error, Result};
+use omh_core::error::Error;
+use omh_core::Result;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use tokio::net::UdpSocket;
 use tokio::time::{interval, Duration};
@@ -42,13 +43,21 @@ impl WifiBeacon {
 
     /// Trasmette beacon indefinitamente ogni `BEACON_INTERVAL_SECS`.
     /// Il task termina quando il `JoinHandle` viene abortito dal chiamante.
-    pub async fn run(&self, device_id: &str, pc_name: &str, tcp_port: u16) -> Result<()> {
+    pub async fn run(
+        &self,
+        device_id: &str,
+        pc_name: &str,
+        tcp_port: u16,
+    ) -> Result<()> {
         let broadcast = SocketAddrV4::new(Ipv4Addr::new(255, 255, 255, 255), BEACON_PORT);
         let payload = beacon_payload(device_id, pc_name, tcp_port);
         let mut tick = interval(Duration::from_secs(BEACON_INTERVAL_SECS));
         loop {
             tick.tick().await;
-            let _ = self.sock.send_to(payload.as_bytes(), broadcast).await;
+            let _ = self
+                .sock
+                .send_to(payload.as_bytes(), broadcast)
+                .await;
         }
     }
 }

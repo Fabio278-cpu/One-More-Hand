@@ -11,8 +11,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputEditText
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.concurrent.thread
-import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
@@ -176,8 +174,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             val parts = addr.split(":")
             if (parts.size != 2) { log("indirizzo invalido (usa host:porta)"); return@setOnClickListener }
             val host = parts[0]
-            val port = parts[1].toIntOrNull()
-            if (port == null) { log("porta invalida"); return@setOnClickListener }
+            val port = parts[1].toIntOrNull() ?: { log("porta invalida"); return@setOnClickListener }
             log("connessione a $addr ...")
             client = TcpClient(host, port, this)
             client!!.connect()
@@ -308,7 +305,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
     private fun dispatchFrameUi(payload: ByteArray) {
         // PairResult è l'ultimo messaggio del pairing: viaggia sempre in chiaro
         // (tag campo 1 = 0x08), indipendentemente dallo stato in cui ci troviamo.
-        if (payload.firstOrNull() == 0x08.toByte()) {
+        if payload.firstOrNull() == 0x08 {
             try {
                 val result = OmhCodec.decodePairResult(payload)
                 if (result.ok) {
@@ -378,11 +375,11 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                         ?: throw IllegalStateException("canale cifrato mancante")
                     val plain = OmhCrypto.aesGcmDecrypt(
                         channel.key,
-                        channel.rxSeq.get(),
+                        channel.rxSeq,
                         channel.fixedNonce,
                         payload,
                     )
-                    channel.rxSeq.incrementAndGet()
+                    channel.rxSeq += 1
                     dispatchPlain(plain)
                 } catch (e: Exception) {
                     log("decodifica frame cifrato: ${e.message}")
@@ -450,16 +447,16 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             tvMetrics.text = buildString {
                 append("RAM ${m.ramUsedMb}/${m.ramTotalMb} MB\n")
                 append("CPU ${m.cpuPercent.toInt()}%\n")
-                append("Batteria ${m.batteryLevel}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
+                append("Batteria ${m.batteryLevelPercent}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
                 append("Temp ${m.temperatureC}°C\n")
-                append("Collegamento ${String.format(Locale.US, "%.1f", m.connMbps)} MB/s\n")
+                append("Collegamento ${m.connMbps.toString("0.0")} MB/s\n")
                 append("${m.deviceId} / ${m.os}")
             }
             log("metriche ricevute")
             return
         } catch (_: Exception) {}
         try {
-            OmhCodec.decodePong(plain) // keep-alive
+            val _ = OmhCodec.decodePong(plain) // keep-alive
             return
         } catch (_: Exception) {}
     }

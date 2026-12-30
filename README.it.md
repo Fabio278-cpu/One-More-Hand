@@ -26,6 +26,11 @@ Metodo di lavoro: una tappa alla volta — (1) architettura, (2) PC + Android vi
 - llama.cpp con modelli GGUF quantizzati; sul telefono CPU (GPU se conveniente).
 - Nessuna chiave o password è hardcodata nel repository.
 
+## Novita' nella versione 0.0.2
+
+- Interfaccia PC riscritta in Slint: tema scuro, card, accenti ciano, barra di stato e controlli di abbinamento e motore dell'IA. La UI e' definita con la macro inline `slint::slint!` per evitare lo script di build `slint-build` (crash su alcuni ambienti Windows).
+- APK Android corretto: `packageId com.fabio278cpu.onemorehand`, `versionCode 2`, `versionName "0.0.2"`, icone launcher in 4 densita' (`mipmap-mdpi`, `hdpi`, `xhdpi`, `xxhdpi`); ora installabile su Android.
+
 ## Requisiti di compilazione
 
 - **core (Rust)**: `cargo` 1.80+. Su Windows il target predefinito è MSVC e richiede il linker di Visual C++ (`link.exe`).
@@ -71,8 +76,8 @@ Come richiesto, il lavoro è organizzato in due cartelle riconoscibili:
 Quando si è pronti per una pubblicazione, creare e pushare un tag annotato:
 
 ```bash
-git tag -a v0.0.1 -m "Release v0.0.1"
-git push origin v0.0.1
+git tag -a v0.0.2 -m "Release v0.0.2"
+git push origin v0.0.2
 ```
 
 Il push del tag avvia il workflow CI (`ci.yml`) che:

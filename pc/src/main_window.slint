@@ -1,23 +1,24 @@
-import { VerticalBox, HorizontalBox, LineEdit, Button, ScrollView, GroupBox } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, Text, LineEdit, Button, ScrollArea } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
     title: "One More Hand — PC";
     width: 1200px;
     height: 800px;
+    background: #0b1021;
 
-    in-out property <string> listen_addr: "0.0.0.0:8764";
-    in-out property <string> phone_addr: "127.0.0.1:8764";
-    in-out property <string> llama_cli_path: "";
-    in-out property <string> model_path: "";
-    in-out property <string> status_text: "Server in attesa di connessione";
-    in-out property <bool> phone_connected: false;
-    in-out property <string> mode_label: "Solo PC";
-    in-out property <string> chat_text: "";
-    in-out property <string> prompt_text: "";
-    in-out property <string> phone_metrics: "Telefono: non connesso";
-    in-out property <string> log_text: "";
-    in-out property <bool> pairing_visible: false;
-    in-out property <string> sas_text: "";
+    property <string> listen_addr: "0.0.0.0:8764";
+    property <string> phone_addr: "127.0.0.1:8764";
+    property <string> llama_cli_path: "";
+    property <string> model_path: "";
+    property <string> status_text: "Server in attesa di connessione";
+    property <bool> phone_connected: false;
+    property <string> mode_label: "Solo PC";
+    property <string> chat_text: "";
+    property <string> prompt_text: "";
+    property <string> phone_metrics: "Telefono: non connesso";
+    property <string> log_text: "";
+    property <bool> pairing_visible: false;
+    property <string> sas_text: "";
 
     callback listen_addr_changed(string);
     callback phone_addr_changed(string);
@@ -32,86 +33,293 @@ export component MainWindow inherits Window {
     callback refresh_metrics();
 
     VerticalBox {
-        padding: 12px;
-        spacing: 10px;
+        width: parent.width;
+        height: parent.height;
+        padding: 24px;
+        spacing: 0;
 
-        GroupBox { title: "Collegamento";
-            HorizontalBox { spacing: 8px;
-                Text { text: "Ascolta su:"; width: 70px; }
-                LineEdit {
-                    text: root.listen_addr;
-                    edited(text) => { root.listen_addr_changed(text); }
+        // ---------- Header ----------
+        Rectangle {
+            width: parent.width;
+            height: 92px;
+            VerticalBox {
+                spacing: 6px;
+                Text {
+                    text: "ONE MORE HAND";
+                    font-size: 26px;
+                    font-weight: bold;
+                    color: #22d3ee;
+                    letter-spacing: 3px;
                 }
-                Text { text: "Telefono:"; width: 60px; }
-                LineEdit {
-                    text: root.phone_addr;
-                    edited(text) => { root.phone_addr_changed(text); }
-                }
-                Button { text: "Ricarica"; clicked => { root.refresh_metrics(); } }
-            }
-            HorizontalBox { spacing: 8px;
-                Text { text: "llama-cli:"; width: 60px; }
-                LineEdit {
-                    text: root.llama_cli_path;
-                    edited(text) => { root.llama_cli_path_changed(text); }
-                }
-                Text { text: "Modello GGUF:"; width: 70px; }
-                LineEdit {
-                    text: root.model_path;
-                    edited(text) => { root.model_path_changed(text); }
-                }
-            }
-            Text { text: "Collegamento: USB-C (tethering o adb reverse tcp:8764 tcp:8764) o Wi-Fi. Offline dopo il download dei modelli."; }
-        }
-
-        GroupBox { title: "Modalità di esecuzione (la più veloce viene scelta dalle misure)";
-            HorizontalBox { spacing: 8px;
-                Button { text: "Solo PC"; clicked => { root.select_mode("PcOnly"); } }
-                Button { text: "Tutto sul telefono"; clicked => { root.select_mode("PhoneOnly"); } }
-                Button { text: "Modello condiviso (RPC cifrato)"; clicked => { root.select_mode("SharedRpc"); } }
-                Button { text: "Compiti separati"; clicked => { root.select_mode("SplitTasks"); } }
-            }
-            Text { text: root.mode_label; font-weight: 700; }
-            Text { text: "Se il telefono si scollega, il PC prosegue da solo."; }
-        }
-
-        GroupBox { title: "Abbinamento telefono"; visible: root.pairing_visible;
-            Text { text: "Confronta questo SAS con quello mostrato sul telefono:"; }
-            Text { text: root.sas_text; font-size: 26px; font-weight: 700; color: #1a73e8; }
-            HorizontalBox { spacing: 8px;
-                Button { text: "Conferma"; clicked => { root.pairing_confirm(); } }
-                Button { text: "Rifiuta"; clicked => { root.pairing_reject(); } }
-            }
-        }
-
-        GroupBox { title: "Chat AI";
-            ScrollView {
-                VerticalBox { spacing: 4px;
-                    Text { text: root.chat_text; }
-                }
-            }
-            HorizontalBox { spacing: 6px;
-                LineEdit {
-                    text: root.prompt_text;
-                    edited(text) => { root.prompt_text = text; }
-                }
-                Button { text: "Invia"; clicked => { root.send_prompt(root.prompt_text); } }
-            }
-        }
-
-        GroupBox { title: "Telefono (motore di calcolo)";
-            VerticalBox { spacing: 6px;
-                Text { text: root.phone_metrics; font-family: "monospace"; }
-                HorizontalBox { spacing: 6px;
-                    Button { text: "Attiva motore"; clicked => { root.toggle_engine(); } }
-                    Button { text: "Ferma motore"; clicked => { root.stop_engine(); } }
+                Text {
+                    text: "PC server  ·  pairing cifrato AES-256-GCM  ·  inferenza locale llama.cpp";
+                    font-size: 12px;
+                    color: #94a3b8;
                 }
             }
         }
 
-        GroupBox { title: "Log";
-            ScrollView {
-                Text { text: root.log_text; font-family: "monospace"; }
+        // ---------- Contenuto scorrevole ----------
+        ScrollArea {
+            width: parent.width;
+            height: parent.height - 92px;
+            VerticalBox {
+                spacing: 16px;
+                padding: 20px;
+
+                // ---------- Card: Collegamento ----------
+                Rectangle {
+                    width: parent.width;
+                    background: #151c30;
+                    border-width: 1px;
+                    border-color: #334155;
+                    border-radius: 12px;
+                    padding: 22px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "COLLEGAMENTO";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        HorizontalBox { spacing: 10px;
+                            Text { text: "Ascolta su"; width: 80px; color: #cbd5e1; font-size: 13px; }
+                            LineEdit {
+                                text: root.listen_addr;
+                                edited => { root.listen_addr_changed(it); }
+                                width: 230px;
+                            }
+                            Text { text: "Telefono"; width: 70px; color: #cbd5e1; font-size: 13px; }
+                            LineEdit {
+                                text: root.phone_addr;
+                                edited => { root.phone_addr_changed(it); }
+                                width: 210px;
+                            }
+                            Button { text: "Ricarica"; clicked => { root.refresh_metrics(); } }
+                        }
+                        HorizontalBox { spacing: 10px;
+                            Text { text: "llama-cli"; width: 80px; color: #cbd5e1; font-size: 13px; }
+                            LineEdit {
+                                text: root.llama_cli_path;
+                                edited => { root.llama_cli_path_changed(it); }
+                                width: 270px;
+                            }
+                            Text { text: "Modello GGUF"; width: 70px; color: #cbd5e1; font-size: 13px; }
+                            LineEdit {
+                                text: root.model_path;
+                                edited => { root.model_path_changed(it); }
+                                width: 270px;
+                            }
+                        }
+                        Text {
+                            text: "Collegamento: USB-C (tethering o adb reverse tcp:8764 tcp:8764) o Wi-Fi. Offline dopo il download dei modelli.";
+                            color: #64748b;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                // ---------- Card: Modalità ----------
+                Rectangle {
+                    width: parent.width;
+                    background: #151c30;
+                    border-width: 1px;
+                    border-color: #334155;
+                    border-radius: 12px;
+                    padding: 22px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "MODALITÀ DI ESECUZIONE";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        HorizontalBox { spacing: 10px;
+                            Button { text: "Solo PC"; clicked => { root.select_mode("PcOnly"); } }
+                            Button { text: "Tutto sul telefono"; clicked => { root.select_mode("PhoneOnly"); } }
+                            Button { text: "Condiviso (RPC cifrato)"; clicked => { root.select_mode("SharedRpc"); } }
+                            Button { text: "Compiti separati"; clicked => { root.select_mode("SplitTasks"); } }
+                        }
+                        Text {
+                            text: root.mode_label;
+                            font-size: 16px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                        }
+                        Text {
+                            text: "La modalità più veloce viene scelta dalle misure. Se il telefono si scollega, il PC prosegue da solo.";
+                            color: #64748b;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                // ---------- Card: Abbinamento telefono ----------
+                Rectangle {
+                    visible: root.pairing_visible;
+                    width: parent.width;
+                    background: #14182b;
+                    border-width: 1px;
+                    border-color: #22d3ee;
+                    border-radius: 12px;
+                    padding: 24px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "ABBINAMENTO TELEFONO";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        Text {
+                            text: "Confronta questo SAS con quello mostrato sul telefono:";
+                            color: #94a3b8;
+                            font-size: 13px;
+                        }
+                        Text {
+                            text: root.sas_text;
+                            font-size: 40px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 6px;
+                        }
+                        HorizontalBox { spacing: 10px;
+                            Button { text: "Conferma"; clicked => { root.pairing_confirm(); } }
+                            Button { text: "Rifiuta"; clicked => { root.pairing_reject(); } }
+                        }
+                    }
+                }
+
+                // ---------- Card: Chat AI ----------
+                Rectangle {
+                    width: parent.width;
+                    background: #151c30;
+                    border-width: 1px;
+                    border-color: #334155;
+                    border-radius: 12px;
+                    padding: 22px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "CHAT AI";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        Rectangle {
+                            width: parent.width;
+                            height: 210px;
+                            background: #0e1324;
+                            border-width: 1px;
+                            border-color: #1e293b;
+                            border-radius: 8px;
+                            padding: 12px;
+                            ScrollArea {
+                                width: parent.width;
+                                height: parent.height;
+                                Text {
+                                    text: root.chat_text;
+                                    color: #e2e8f0;
+                                    font-size: 14px;
+                                    font-family: "monospace";
+                                }
+                            }
+                        }
+                        HorizontalBox { spacing: 8px;
+                            LineEdit {
+                                text: root.prompt_text;
+                                edited => { root.prompt_text = it; }
+                            }
+                            Button { text: "Invia"; clicked => { root.send_prompt(root.prompt_text); } }
+                        }
+                    }
+                }
+
+                // ---------- Card: Telefono ----------
+                Rectangle {
+                    width: parent.width;
+                    background: #151c30;
+                    border-width: 1px;
+                    border-color: #334155;
+                    border-radius: 12px;
+                    padding: 22px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "TELEFONO (MOTORE DI CALCOLO)";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        Text {
+                            text: root.phone_metrics;
+                            color: #e2e8f0;
+                            font-size: 13px;
+                            font-family: "monospace";
+                        }
+                        HorizontalBox { spacing: 10px;
+                            Button { text: "Attiva motore"; clicked => { root.toggle_engine(); } }
+                            Button { text: "Ferma motore"; clicked => { root.stop_engine(); } }
+                        }
+                        Text {
+                            text: root.status_text;
+                            color: root.phone_connected ? #10b981 : #94a3b8;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                // ---------- Card: Log ----------
+                Rectangle {
+                    width: parent.width;
+                    background: #151c30;
+                    border-width: 1px;
+                    border-color: #334155;
+                    border-radius: 12px;
+                    padding: 22px;
+                    spacing: 14px;
+                    VerticalBox {
+                        spacing: 10px;
+                        Text {
+                            text: "LOG";
+                            font-size: 12px;
+                            font-weight: bold;
+                            color: #22d3ee;
+                            letter-spacing: 1.5px;
+                        }
+                        Rectangle {
+                            width: parent.width;
+                            height: 150px;
+                            background: #0e1324;
+                            border-width: 1px;
+                            border-color: #1e293b;
+                            border-radius: 8px;
+                            padding: 12px;
+                            ScrollArea {
+                                width: parent.width;
+                                height: parent.height;
+                                Text {
+                                    text: root.log_text;
+                                    color: #94a3b8;
+                                    font-size: 12px;
+                                    font-family: "monospace";
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

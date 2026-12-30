@@ -107,6 +107,7 @@ Java_com_onemorehand_LlamaEngine_llamaInit(JNIEnv *env, jobject thiz, jstring mo
     struct llama_model_params model_params = llama_model_default_params();
     struct llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = 2048;
+    ctx_params.seed = -1;
 
     g_model = llama_load_model_from_file(path, model_params);
     (*env)->ReleaseStringUTFChars(env, modelPath, path);
@@ -150,16 +151,7 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
 
     // Tokenizza il prompt (con BOS, come usano la maggior parte dei modelli GGUF).
     llama_token prompt_tokens[2048];
-    const struct llama_vocab *vocab = llama_model_get_vocab(g_model);
-    int n_prompt = llama_tokenize(
-        vocab,
-        promptStr,
-        (int32_t)strlen(promptStr),
-        prompt_tokens,
-        2048,
-        true,
-        true
-    );
+    int n_prompt = llama_tokenize(g_ctx, promptStr, prompt_tokens, 2048, true);
     (*env)->ReleaseStringUTFChars(env, prompt, promptStr);
     if (n_prompt <= 0) {
         unlock();
@@ -168,31 +160,17 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
 
     // Batch per il prompt.
     struct llama_batch batch = llama_batch_init(n_prompt > 0 ? n_prompt : 1, 0, 1);
-    batch.n_tokens = n_prompt;
     for (int i = 0; i < n_prompt; i++) {
-        batch.token[i] = prompt_tokens[i];
-        batch.pos[i] = i;
-        batch.n_seq_id[i] = 1;
-        batch.seq_id[i][0] = 0;
-        batch.logits[i] = (i == n_prompt - 1);
+        llama_batch_add(&batch, prompt_tokens[i], i, NULL, 0);
     }
 
     clock_t t0 = clock();
 
     // Decodifica il prompt.
-    if (llama_decode(g_ctx, batch) != 0) {
+    if (llama_decode(g_ctx, batch, 0) != 0) {
         llama_batch_free(batch);
         unlock();
         return (*env)->NewStringUTF(env, "");
-    }
-
-    struct llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
-    struct llama_sampler *sampler = llama_sampler_chain_init(sampler_params);
-    if (temperature > 0.0f) {
-        llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
-        llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
-    } else {
-        llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     }
 
     // Generazione token per token.
@@ -202,7 +180,6 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
     int alloc_failed = 0;
 
     if (out == NULL) {
-        llama_sampler_free(sampler);
         llama_batch_free(batch);
         unlock();
         return (*env)->NewStringUTF(env, "");
@@ -210,21 +187,15 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
 
     int n_generated = 0;
     for (int i = 0; i < nPredict; i++) {
-        llama_token tok = llama_sampler_sample(sampler, g_ctx, -1);
-        llama_sampler_accept(sampler, tok);
-        const char *text = llama_vocab_get_text(vocab, tok);
+        llama_token tok = llama_sample_token(g_ctx, &batch, n_prompt + i - 1, 0);
+        const char *text = llama_token_get_text(g_ctx, tok);
         if (text == NULL) break;
-        if (llama_vocab_is_eog(vocab, tok)) break;
 
         // Aggiunge il token al batch per il passo successivo.
-        batch.n_tokens = 1;
-        batch.token[0] = tok;
-        batch.pos[0] = n_prompt + i;
-        batch.n_seq_id[0] = 1;
-        batch.seq_id[0][0] = 0;
-        batch.logits[0] = 1;
+        llama_batch_clear(&batch);
+        llama_batch_add(&batch, tok, n_prompt + i, NULL, 0);
 
-        if (llama_decode(g_ctx, batch) != 0) break;
+        if (llama_decode(g_ctx, batch, 0) != 0) break;
 
         // Decodifica UTF-8 -> UTF-16 e accumula nel buffer di output.
         jchar *decoded = NULL;
@@ -253,7 +224,6 @@ Java_com_onemorehand_LlamaEngine_llamaGenerate(JNIEnv *env, jobject thiz, jlong 
     }
 
     jstring result = (*env)->NewString(env, out, out_len);
-    llama_sampler_free(sampler);
     free(out);
     llama_batch_free(batch);
     unlock();

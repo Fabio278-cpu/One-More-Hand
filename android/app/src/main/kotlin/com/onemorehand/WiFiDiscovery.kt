@@ -21,7 +21,7 @@ import kotlin.concurrent.thread
  * Richiede il permesso `CHANGE_WIFI_MULTICAST_STATE` (per il MulticastLock)
  * e `ACCESS_WIFI_STATE` (già presente nel manifest).
  */
-class WiFiDiscovery(
+class WiFiDiscovery private constructor(
     private val context: Context,
     private val callback: (ip: String, tcpPort: Int, pcName: String) -> Unit,
 ) {

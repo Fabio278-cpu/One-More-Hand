@@ -168,8 +168,7 @@ pub struct Pong {
 /// Codifica un messaggio protobuf in un frame pronto per la rete.
 pub fn encode_frame<M: Message>(msg: &M) -> Vec<u8> {
     let mut payload = Vec::new();
-    msg.encode(&mut payload)
-        .expect("la codifica protobuf in un Vec non può fallire");
+    msg.encode(&mut payload).expect("la codifica protobuf in un Vec non può fallire");
     let mut frame = Vec::with_capacity(FRAME_LEN_LEN + payload.len());
     frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
     frame.extend_from_slice(&payload);
@@ -182,15 +181,9 @@ pub fn try_decode_frame(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)>> {
     if buf.len() < FRAME_LEN_LEN {
         return Ok(None);
     }
-    let len = u32::from_be_bytes(
-        buf[0..4]
-            .try_into()
-            .map_err(|_| Error::Codec("lunghezza frame illeggibile".into()))?,
-    ) as usize;
+    let len = u32::from_be_bytes(buf[0..4].try_into().map_err(|_| Error::Codec("lunghezza frame illeggibile".into()))?) as usize;
     if len > MAX_FRAME_LEN {
-        return Err(Error::Codec(format!(
-            "frame troppo grande: {len} byte (max {MAX_FRAME_LEN})"
-        )));
+        return Err(Error::Codec(format!("frame troppo grande: {len} byte (max {MAX_FRAME_LEN})")));
     }
     if buf.len() < FRAME_LEN_LEN + len {
         return Ok(None);
@@ -273,9 +266,7 @@ mod tests {
             os: "y".into(),
         });
         assert!(try_decode_frame(&frame[..2]).unwrap().is_none());
-        assert!(try_decode_frame(&frame[..frame.len() - 1])
-            .unwrap()
-            .is_none());
+        assert!(try_decode_frame(&frame[..frame.len() - 1]).unwrap().is_none());
     }
 
     #[test]

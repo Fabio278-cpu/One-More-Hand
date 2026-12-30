@@ -1,21 +1,21 @@
-apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin-android'
+}
 
 android {
-    namespace 'com.onemorehand'
+    namespace 'com.fabio278cpu.onemorehand'
     compileSdk 34
-    ndkVersion "25.1.8937393"
 
     defaultConfig {
-        applicationId 'com.onemorehand'
+        applicationId 'com.fabio278cpu.onemorehand'
         minSdk 28
         targetSdk 34
-        versionCode 1
-        versionName '0.0.1'
+        versionCode 2
+        versionName '0.0.2'
         ndk {
-            // llama.cpp b10058 compila nelle Android release su arm64-v8a.
-            // L'ABI armeabi-v7a 32-bit non è supportata da questa toolchain NDK.
-            abiFilters 'arm64-v8a'
+            // Arm64 è l'ABI principale dei telefoni Android recenti.
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
     }
 

@@ -146,11 +146,7 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn write_gguf_fixture(
-        dir: &std::path::Path,
-        version: u32,
-        alignment: u64,
-    ) -> std::path::PathBuf {
+    fn write_gguf_fixture(dir: &std::path::Path, version: u32, alignment: u64) -> std::path::PathBuf {
         let path = dir.join(format!("fixture-{version}.gguf"));
         let mut file = std::fs::File::create(&path).unwrap();
         file.write_all(b"GGUF").unwrap();
