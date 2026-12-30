@@ -472,6 +472,19 @@ object OmhCodec {
     fun encodeComputeRequest(value: ComputeRequest) = com.onemorehand.encodeComputeRequest(value)
     fun encodeComputeResponse(value: ComputeResponse) = com.onemorehand.encodeComputeResponse(value)
     fun encodeMetrics(value: Metrics) = com.onemorehand.encodeMetrics(value)
+    fun encodeMetrics(value: DeviceMetrics) = com.onemorehand.encodeMetrics(
+        Metrics(
+            ramTotalMb = value.ramTotalMb,
+            ramUsedMb = value.ramUsedMb,
+            cpuPercent = value.cpuPercent,
+            batteryLevel = value.batteryLevelPercent,
+            batteryCharging = value.batteryCharging,
+            temperatureC = value.temperatureC,
+            connMbps = value.connMbps,
+            deviceId = value.deviceId,
+            os = value.os,
+        )
+    )
     fun encodeStatus(value: Status) = com.onemorehand.encodeStatus(value)
     fun encodeDisconnect() = com.onemorehand.encodeDisconnect()
     fun encodePing(value: Ping) = com.onemorehand.encodePing(value)
