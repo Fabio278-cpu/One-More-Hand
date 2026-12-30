@@ -13,8 +13,9 @@ android {
         versionCode 1
         versionName '0.0.1'
         ndk {
-            // Arm64 è l'ABI principale dei telefoni Android recenti.
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            // llama.cpp b10058 compila nelle Android release su arm64-v8a.
+            // L'ABI armeabi-v7a 32-bit non è supportata da questa toolchain NDK.
+            abiFilters 'arm64-v8a'
         }
     }
 

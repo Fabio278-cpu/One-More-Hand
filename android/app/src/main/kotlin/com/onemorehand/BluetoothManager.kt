@@ -35,6 +35,7 @@ class BluetoothManager(
     companion object {
         const val SPP_UUID_STRING = "00001101-0000-1000-8000-00805F9B34FB"
         val SPP_UUID: UUID = UUID.fromString(SPP_UUID_STRING)
+        const val REQUEST_ENABLE_BT = 1001
         private const val REQUEST_ENABLE_BT = 1001
     }
 

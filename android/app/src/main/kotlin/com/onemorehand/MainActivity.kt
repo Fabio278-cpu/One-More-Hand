@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputEditText
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
@@ -307,7 +308,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
     private fun dispatchFrameUi(payload: ByteArray) {
         // PairResult è l'ultimo messaggio del pairing: viaggia sempre in chiaro
         // (tag campo 1 = 0x08), indipendentemente dallo stato in cui ci troviamo.
-        if payload.firstOrNull() == 0x08 {
+        if (payload.firstOrNull() == 0x08.toByte()) {
             try {
                 val result = OmhCodec.decodePairResult(payload)
                 if (result.ok) {
@@ -449,9 +450,9 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             tvMetrics.text = buildString {
                 append("RAM ${m.ramUsedMb}/${m.ramTotalMb} MB\n")
                 append("CPU ${m.cpuPercent.toInt()}%\n")
-                append("Batteria ${m.batteryLevelPercent}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
+                append("Batteria ${m.batteryLevel}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
                 append("Temp ${m.temperatureC}°C\n")
-                append("Collegamento ${m.connMbps.toString("0.0")} MB/s\n")
+                append("Collegamento ${String.format(Locale.US, "%.1f", m.connMbps)} MB/s\n")
                 append("${m.deviceId} / ${m.os}")
             }
             log("metriche ricevute")

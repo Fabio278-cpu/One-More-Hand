@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD 17)
 
 # llama.cpp viene compilato come sottomodulo.
 set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp")
-if (NOT EXISTS "${LLAMA_DIR}/llama.h")
+if (NOT EXISTS "${LLAMA_DIR}/llama.h" AND NOT EXISTS "${LLAMA_DIR}/include/llama.h")
     message(FATAL_ERROR "llama.cpp non trovato in ${LLAMA_DIR}. Eseguire lo script di CI che lo scarica prima di compilare la JNI.")
 endif()
 

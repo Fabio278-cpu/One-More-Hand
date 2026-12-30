@@ -51,9 +51,9 @@ object MetricsReader {
             ramTotalMb = mem.total,
             ramUsedMb = mem.used,
             cpuPercent = cpu,
-            batteryLevelPercent = batt.level,
-            batteryCharging = batt.charging,
-            temperatureC = batt.temp,
+            batteryLevelPercent = batt.first,
+            batteryCharging = batt.second.first,
+            temperatureC = batt.second.second,
             connMbps = net,
         )
     }
@@ -116,6 +116,7 @@ object MetricsReader {
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val tempDeci = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
         val tempDeci = intent?.getIntExtra(BatteryManager.EXTRA_TEMP, 0) ?: 0
         val levelPct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
         val charging = plugged != 0
