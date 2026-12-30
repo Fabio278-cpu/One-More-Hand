@@ -65,7 +65,7 @@ class PairingEngine(val role: Role) {
     fun handlePairRequest(req: PairRequest): PairResponse {
         if (role != Role.Responder) throw IllegalStateException("solo il rispondente gestisce PairRequest")
         theirPublicKey = OmhCrypto.publicFromBytes(req.ephemeralPubkey)
-        theirCommitment = req.sasCommitment.toTypedArray()
+        theirCommitment = req.sasCommitment
         finishKeyExchange()
         val commitment = OmhCrypto.sasCommitment(sasString!!)
         ourCommitment = commitment
@@ -76,7 +76,7 @@ class PairingEngine(val role: Role) {
     /** Chi-inizia riceve PairResponse: memorizza l'impegno del peer. */
     fun handlePairResponse(resp: PairResponse) {
         if (role != Role.Initiator) throw IllegalStateException("solo il chi-inizia gestisce PairResponse")
-        theirCommitment = resp.sasCommitment.toTypedArray()
+        theirCommitment = resp.sasCommitment
         state = PairingState.SasDisplayed
     }
 
@@ -139,5 +139,9 @@ class PairingEngine(val role: Role) {
         return Pair(shared, fixed)
     }
 
-    fun nextSeq(): Int { val s = seq; seq = (seq + 1) and 0xFFFFFFFF; return s }
+    fun nextSeq(): Int {
+        val s = seq
+        seq = if (seq == Int.MAX_VALUE) 0 else seq + 1
+        return s
+    }
 }
