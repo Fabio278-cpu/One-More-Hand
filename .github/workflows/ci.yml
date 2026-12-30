@@ -6,6 +6,16 @@ on:
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tag da pubblicare'
+        required: true
+        default: 'v0.0.1'
+        type: string
+
+permissions:
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -111,7 +121,7 @@ jobs:
     name: Pubblica Release con SHA-256
     runs-on: ubuntu-latest
     needs: [ build-core, build-pc, build-android ]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v5
 
@@ -124,14 +134,16 @@ jobs:
       - name: Calcola SHA-256
         run: |
           cd dist
-          sha256sum * > omh-one-more-hand-${{ github.ref_name }}.sha256
-          cat omh-one-more-hand-${{ github.ref_name }}.sha256
+          test -f omh-pc.exe
+          test -f app-release.apk
+          sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
+          cat omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
 
       - name: Crea e pubblica Release su GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          name: Release ${{ inputs.tag_name || github.ref_name }}
           files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
