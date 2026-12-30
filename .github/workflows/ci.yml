@@ -59,7 +59,7 @@ EOF
         run: cargo build --release -p omh-pc
 
       - name: Artefatto PC
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: omh-pc-windows
           path: target/release/omh-pc.exe
@@ -107,7 +107,7 @@ EOF
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
 
       - name: Artefatto APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: omh-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
@@ -122,7 +122,7 @@ EOF
       - uses: actions/checkout@v4
 
       - name: Scarica artefatti
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
