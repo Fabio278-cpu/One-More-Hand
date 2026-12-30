@@ -71,7 +71,7 @@ jobs:
         run: cargo build --release -p omh-pc
 
       - name: Artefatto PC
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: omh-pc-windows
           path: target/release/omh-pc.exe
@@ -115,7 +115,7 @@ jobs:
         working-directory: android
 
       - name: Artefatto APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: omh-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
@@ -135,6 +135,8 @@ jobs:
           name: omh-pc-windows
           path: dist/pc
 
+      - name: Scarica artefatti
+        uses: actions/download-artifact@v5
       - name: Scarica artefatto Android
         uses: actions/download-artifact@v4
         with:
