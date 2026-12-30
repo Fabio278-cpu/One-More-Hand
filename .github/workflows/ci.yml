@@ -133,9 +133,14 @@ jobs:
 
       - name: Calcola SHA-256
         run: |
+          find dist -type f -print
+          PC_EXE="$(find dist -type f -iname '*.exe' -print -quit)"
+          APK_FILE="$(find dist -type f -iname '*.apk' -print -quit)"
+          test -n "$PC_EXE"
+          test -n "$APK_FILE"
+          cp "$PC_EXE" dist/omh-pc.exe
+          cp "$APK_FILE" dist/app-release.apk
           cd dist
-          test -f omh-pc.exe
-          test -f app-release.apk
           sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
           cat omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
 
