@@ -107,7 +107,11 @@ jobs:
           gradle wrapper --gradle-version 8.2
 
       - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
-        run: ./gradlew assembleRelease
+        run: |
+          ./gradlew assembleRelease
+          APK="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" app/build/outputs/apk/release/app-release.apk
         working-directory: android
 
       - name: Artefatto APK
