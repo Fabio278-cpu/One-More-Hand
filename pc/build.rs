@@ -7,8 +7,7 @@
 fn main() {
     let out = std::env::var("OUT_DIR").expect("OUT_DIR non definito");
     let out_path = std::path::Path::new(&out);
-    let target = std::env::var("TARGET").unwrap_or_default();
-    let contents = if target.contains("windows") { b"native".as_slice() } else { b"fluent".as_slice() };
+    let contents = b"fluent";
     let build_dir = out_path
         .parent()
         .and_then(|p| p.parent())
