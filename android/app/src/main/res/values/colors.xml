@@ -1,0 +1,11 @@
+<resources>
+    <color name="color_primary">#1a73e8</color>
+    <color name="color_primary_dark">#1557b0</color>
+    <color name="color_accent">#0f9d58</color>
+    <color name="color_bg">#f5f5f5</color>
+    <color name="color_surface">#ffffff</color>
+    <color name="color_text">#202124</color>
+    <color name="color_text_hint">#757575</color>
+    <color name="color_ok">#1b7f3a</color>
+    <color name="color_err">#d93025</color>
+</resources>

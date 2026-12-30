@@ -1,0 +1,36 @@
+# Rust
+target/
+Cargo.lock
+*.rs.bak
+
+# Slint
+*.slint.cpp
+
+# Android
+.android/
+build/
+.gradle/
+local.properties
+**/keystore*
+*.iml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Config di sviluppo locale (percorso macchina-specifico, non da committare)
+.cargo/config.toml
+
+# Download e toolchain locali
+omh-dl/
+omh-tools/
+
+# Doppione annidato residuo: non e' un membro del workspace Cargo
+# (il package omh-core e' core/Cargo.toml + core/src/).
+core/core/
