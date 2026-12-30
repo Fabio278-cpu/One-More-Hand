@@ -8,6 +8,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: write
+
 jobs:
   build-core:
     name: Core (test nativi + build-cross Windows)
@@ -127,7 +130,7 @@ jobs:
           path: dist/pc
 
       - name: Scarica artefatto Android
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: omh-android-apk
           path: dist/android
@@ -147,4 +150,4 @@ jobs:
           name: Release ${{ github.ref_name }}
           files: dist/*
           generate_release_notes: true
-          fail_on_missing_files: false
+          fail_on_missing_files: true
