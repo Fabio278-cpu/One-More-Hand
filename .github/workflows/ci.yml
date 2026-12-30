@@ -126,6 +126,16 @@ EOF
         with:
           path: dist
           merge-multiple: true
+          name: omh-pc-windows
+          path: dist/pc
+
+      - name: Scarica artefatti
+        uses: actions/download-artifact@v5
+      - name: Scarica artefatto Android
+        uses: actions/download-artifact@v4
+        with:
+          name: omh-android-apk
+          path: dist/android
 
       - name: Calcola SHA-256
         run: |
