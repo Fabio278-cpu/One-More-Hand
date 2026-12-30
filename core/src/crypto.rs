@@ -8,10 +8,11 @@
 //! 4. il rispondente fa lo stesso e risponde `PairResponse`;
 //! 5. l'utente confronta le 6 cifre su entrambi i dispositivi e conferma;
 //! 6. scambio di `PairConfirm` (`SHA-256(SAS || "omh-confirm")`) e infine `PairResult`.
+//!
 //! Dopo il pairing, ogni frame viene cifrato con AES-256-GCM e nonce
 //! `[sequenza u32 little-endian][nonce fisso 8 byte derivate dal segreto]`.
 
-use aes_gcm::{Aes256Gcm, KeyInit, AeadInPlace};
+use aes_gcm::{AeadInPlace, Aes256Gcm, KeyInit};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -42,28 +43,44 @@ impl Ephemeral {
     }
 }
 
+impl Default for Ephemeral {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Calcola il segreto Diffie-Hellman condiviso.
 pub fn shared_secret(our: &StaticSecret, their: &PublicKey) -> [u8; 32] {
     our.diffie_hellman(their).to_bytes()
 }
 
 /// Deriva la chiave AES-256-GCM della sessione da HKDF-SHA256.
-pub fn derive_session_key(shared: &[u8; 32], pk_ours: &[u8; 32], pk_theirs: &[u8; 32]) -> Result<Aes256Gcm> {
+pub fn derive_session_key(
+    shared: &[u8; 32],
+    pk_ours: &[u8; 32],
+    pk_theirs: &[u8; 32],
+) -> Result<Aes256Gcm> {
     // Sale HKDF con chiavi in ordine canonico: identico su entrambi i lati.
     let (first, second) = canonical_order(pk_ours, pk_theirs);
     let mut salt = first.to_vec();
     salt.extend_from_slice(second);
     let hk = Hkdf::<Sha256>::new(Some(&salt), shared);
     let mut okm = [0u8; 32];
-    hk.expand(b"omh-channel-v1", &mut okm).map_err(|e| Error::Crypto(format!("HKDF expand: {e}")))?;
-    Aes256Gcm::new_from_slice(&okm).map_err(|e| Error::Crypto(format!("chiave AES non valida: {e}")))
+    hk.expand(b"omh-channel-v1", &mut okm)
+        .map_err(|e| Error::Crypto(format!("HKDF expand: {e}")))?;
+    Aes256Gcm::new_from_slice(&okm)
+        .map_err(|e| Error::Crypto(format!("chiave AES non valida: {e}")))
 }
 
 /// Ordina due chiavi pubbliche in ordine canonico (lessicografico) così che
 /// entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF
 /// indipendentemente da chi è "chi-inizia" e chi "rispondente".
 fn canonical_order<'a>(a: &'a [u8; 32], b: &'a [u8; 32]) -> (&'a [u8; 32], &'a [u8; 32]) {
-    if a <= b { (a, b) } else { (b, a) }
+    if a <= b {
+        (a, b)
+    } else {
+        (b, a)
+    }
 }
 
 /// Calcola le 6 cifre del SAS da mostrare all'utente su entrambi i dispositivi.
@@ -122,8 +139,9 @@ pub fn decrypt(aead: &Aes256Gcm, seq: u32, fixed: &[u8; 8], ciphertext: &[u8]) -
     let mut buf = ciphertext.to_vec();
     // decrypt_in_place di aead 0.5 trunca già il buffer alla lunghezza del
     // plaintext (tag rimosso): non va fatta un'ulteriore truncate.
-    aead.decrypt_in_place(nonce, &[], &mut buf)
-        .map_err(|_| Error::Crypto("tag di autenticazione non valido (frame alterato o chiave diversa)".into()))?;
+    aead.decrypt_in_place(nonce, &[], &mut buf).map_err(|_| {
+        Error::Crypto("tag di autenticazione non valido (frame alterato o chiave diversa)".into())
+    })?;
     Ok(buf)
 }
 

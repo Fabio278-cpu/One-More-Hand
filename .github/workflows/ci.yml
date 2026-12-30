@@ -4,6 +4,18 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tag da pubblicare'
+        required: true
+        default: 'v0.0.1'
+        type: string
+
+permissions:
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -13,7 +25,7 @@ jobs:
     name: Core (test nativi + build-cross Windows)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Installa toolchain Rust e target Windows
         uses: dtolnay/rust-toolchain@stable
@@ -29,10 +41,10 @@ jobs:
         run: |
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
-[target.x86_64-pc-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-ar = "x86_64-w64-mingw32-ar"
-EOF
+          [target.x86_64-pc-windows-gnu]
+          linker = "x86_64-w64-mingw32-gcc"
+          ar = "x86_64-w64-mingw32-ar"
+          EOF
 
       - name: Test omh-core (nativi sull'host)
         run: cargo test -p omh-core
@@ -48,7 +60,7 @@ EOF
     runs-on: windows-latest
     needs: build-core
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Installa toolchain Rust
         uses: dtolnay/rust-toolchain@stable
@@ -70,10 +82,10 @@ EOF
     runs-on: ubuntu-latest
     needs: build-core
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Installa Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -81,13 +93,8 @@ EOF
       - name: Installa Android SDK e NDK
         uses: android-actions/setup-android@v4
         with:
-          api-level: 34
-          target: google_apis
-          architecture: arm64-v8a
-          ndk: 25.1.8937393
-          cmdline-tools: latest
+          packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;25.1.8937393 cmake;3.22.1
 
-      - name: Scarica llama.cpp (motore di calcolo per la JNI)
       - name: Scarica llama.cpp (motore di calcolo per la JNI, pinned per riproducibilità)
         run: git clone --depth 1 --branch b10058 https://github.com/ggml-org/llama.cpp android/jni/llama.cpp
 
@@ -100,11 +107,12 @@ EOF
           gradle wrapper --gradle-version 8.2
 
       - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
-        run: ./gradlew assembleRelease
+        run: |
+          ./gradlew assembleRelease
+          APK="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" app/build/outputs/apk/release/app-release.apk
         working-directory: android
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
 
       - name: Artefatto APK
         uses: actions/upload-artifact@v5
@@ -117,27 +125,42 @@ EOF
     name: Pubblica Release con SHA-256
     runs-on: ubuntu-latest
     needs: [ build-core, build-pc, build-android ]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: Scarica artefatto PC
+        uses: actions/download-artifact@v4
+        with:
+          name: omh-pc-windows
+          path: dist/pc
 
       - name: Scarica artefatti
         uses: actions/download-artifact@v5
+      - name: Scarica artefatto Android
+        uses: actions/download-artifact@v4
         with:
-          path: dist
-          merge-multiple: true
+          name: omh-android-apk
+          path: dist/android
 
       - name: Calcola SHA-256
         run: |
+          find dist -type f -print
+          PC_EXE="$(find dist -type f -iname '*.exe' -print -quit)"
+          APK_FILE="$(find dist -type f -iname '*.apk' -print -quit)"
+          test -n "$PC_EXE"
+          test -n "$APK_FILE"
+          cp "$PC_EXE" dist/omh-pc.exe
+          cp "$APK_FILE" dist/app-release.apk
           cd dist
-          sha256sum * > omh-one-more-hand-${{ github.ref_name }}.sha256
-          cat omh-one-more-hand-${{ github.ref_name }}.sha256
+          sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
+          cat omh-one-more-hand-${{ inputs.tag_name || github.ref_name }}.sha256
 
       - name: Crea e pubblica Release su GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          name: Release ${{ inputs.tag_name || github.ref_name }}
           files: dist/*
           generate_release_notes: true
-          fail_on_missing_files: false
+          fail_on_unmatched_files: true

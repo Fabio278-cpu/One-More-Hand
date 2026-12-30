@@ -6,26 +6,29 @@
 //! PC risponde con `ComputeResponse`/`Pong`. In modalità `PcOnly` l'inferenza
 //! gira in locale su llama.cpp.
 
-use crate::runner::{InferenceResult, LlamaCliRunner};
 use crate::discovery::WifiBeacon;
+use crate::runner::LlamaCliRunner;
+use aes_gcm::Aes256Gcm;
 use omh_core::crypto;
 use omh_core::metrics::DeviceMetrics;
 use omh_core::pairing::{self, Role};
-use omh_core::protocol::{self, Message as _};
+use omh_core::protocol::{self};
 use omh_core::scheduler;
 use omh_core::{Error, Result};
-use aes_gcm::Aes256Gcm;
+use prost::Message;
 use rand::random;
-use slint::WeakHandle;
+use slint::Weak;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
+slint::include_modules!();
+
 /// Fase del pairing vista dal PC (rispondente).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum HandshakePhase {
+pub enum HandshakePhase {
     ExpectHello,
     ExpectPairRequest,
     ExpectPairConfirm,
@@ -33,6 +36,7 @@ enum HandshakePhase {
 }
 
 /// Canale cifrato attivo dopo il pairing.
+#[derive(Clone)]
 pub struct Channel {
     pub cipher: Aes256Gcm,
     pub fixed_nonce: [u8; 8],
@@ -52,8 +56,6 @@ pub struct AppState {
     pub status_text: String,
     pub chat: Vec<String>,
     pub logs: Vec<String>,
-    pub pairing_visible: bool,
-    pub sas_text: String,
     pub phone_metrics: String,
     /// Ultime misure grezze del telefono, usate per costruire il PhoneReport dello scheduler.
     pub phone_device_metrics: Option<DeviceMetrics>,
@@ -82,8 +84,6 @@ impl Default for AppState {
             status_text: "Server in attesa di connessione".into(),
             chat: Vec::new(),
             logs: Vec::new(),
-            pairing_visible: false,
-            sas_text: String::new(),
             phone_metrics: "Telefono: non connesso".into(),
             phone_device_metrics: None,
             link_tx: None,
@@ -99,25 +99,23 @@ impl Default for AppState {
 
 /// Handle leggero (condivisibile tra task Tokio) della UI e dello stato.
 pub struct AppShallow {
-    pub ui: WeakHandle<MainWindowHandle>,
+    pub ui: Weak<MainWindow>,
     pub rt: tokio::runtime::Handle,
     pub state: Arc<Mutex<AppState>>,
 }
 
 pub struct App {
-    pub ui: WeakHandle<MainWindowHandle>,
+    pub ui: Weak<MainWindow>,
     pub rt: tokio::runtime::Handle,
     pub state: Arc<Mutex<AppState>>,
-    pub runner: LlamaCliRunner,
 }
 
 impl App {
-    pub fn new(rt: tokio::runtime::Handle, ui: WeakHandle<MainWindowHandle>) -> Self {
+    pub fn new(rt: tokio::runtime::Handle, ui: Weak<MainWindow>) -> Self {
         Self {
             ui: ui.clone(),
             rt,
             state: Arc::new(Mutex::new(AppState::default())),
-            runner: LlamaCliRunner::new(""),
         }
     }
 
@@ -130,24 +128,29 @@ impl App {
     }
 
     /// Collega i callback generati da Slint alla logica dell'app.
-    pub fn bind_ui(&self, ui: &MainWindowHandle) {
+    pub fn bind_ui(&self, ui: &MainWindow) {
         let app = self.shallow();
 
-        // Campi di configurazione.
-        macro_rules! bind {
-            ($callback:ident, $field:ident, $msg:expr) => {
-                let app = app.clone();
-                ui.on_$callback(move |text| {
-                    app.state.lock().unwrap().$field = text.trim().to_string();
-                    drop(app.state.lock().unwrap());
-                    log::info!($msg);
-                });
-            };
-        }
-        bind!(listen_addr_changed, listen_addr, "indirizzo ascolto aggiornato");
-        bind!(phone_addr_changed, phone_addr, "indirizzo telefono aggiornato");
-        bind!(llama_cli_path_changed, llama_cli_path, "percorso llama-cli aggiornato");
-        bind!(model_path_changed, model_path, "percorso modello aggiornato");
+        let app2 = app.clone();
+        ui.on_listen_addr_changed(move |text| {
+            app2.state.lock().unwrap().listen_addr = text.trim().to_string();
+            log::info!("indirizzo ascolto aggiornato");
+        });
+        let app2 = app.clone();
+        ui.on_phone_addr_changed(move |text| {
+            app2.state.lock().unwrap().phone_addr = text.trim().to_string();
+            log::info!("indirizzo telefono aggiornato");
+        });
+        let app2 = app.clone();
+        ui.on_llama_cli_path_changed(move |text| {
+            app2.state.lock().unwrap().llama_cli_path = text.trim().to_string();
+            log::info!("percorso llama-cli aggiornato");
+        });
+        let app2 = app.clone();
+        ui.on_model_path_changed(move |text| {
+            app2.state.lock().unwrap().model_path = text.trim().to_string();
+            log::info!("percorso modello aggiornato");
+        });
 
         let app = self.shallow();
         ui.on_send_prompt(move |text| {
@@ -158,7 +161,7 @@ impl App {
             let app = app.clone();
             let ui = app.ui.clone();
             let rt = app.rt.clone();
-            rt.spawn(async move {
+            rt.clone().spawn(async move {
                 if let Err(e) = App::run_send_prompt(app.clone(), ui, &s).await {
                     log::error!("invio prompt: {e}");
                 }
@@ -168,7 +171,7 @@ impl App {
         let app = self.shallow();
         ui.on_select_mode(move |mode_str| {
             let mut st = app.state.lock().unwrap();
-            let mode = scheduler::Mode::from_str(&mode_str).unwrap_or(scheduler::Mode::PcOnly);
+            let mode = mode_str.parse().unwrap_or(scheduler::Mode::PcOnly);
             st.mode = mode;
             st.mode_label = mode.label_it().into();
             let name = mode.label_it().to_string();
@@ -187,7 +190,10 @@ impl App {
             st.engine_enabled = !st.engine_enabled;
             let on = st.engine_enabled;
             drop(st);
-            log::info!("motore telefono {}", if on { "attivato" } else { "disattivato" });
+            log::info!(
+                "motore telefono {}",
+                if on { "attivato" } else { "disattivato" }
+            );
         });
 
         let app = self.shallow();
@@ -196,9 +202,13 @@ impl App {
             let ui = app.ui.clone();
             let rt = app.rt.clone();
             rt.spawn(async move {
-                let _ = AppShallow::send_raw_result(app.clone(), false, "Chiusura richiesta dal PC.");
+                let _ = AppShallow::send_raw_result(
+                    app.state.clone(),
+                    false,
+                    "Chiusura richiesta dal PC.",
+                );
                 AppShallow::mark_disconnected(&app);
-                ui.invoke(|u| {
+                let _ = ui.upgrade_in_event_loop(|u| {
                     u.set_status_text("Motore fermo".into());
                     u.set_phone_connected(false);
                 });
@@ -208,12 +218,18 @@ impl App {
         let app = self.shallow();
         ui.on_pairing_confirm(move || {
             let mut st = app.state.lock().unwrap();
-            if let Some(p) = st.pairing.as_mut() {
+            let (sas, confirm) = if let Some(p) = st.pairing.as_mut() {
                 p.user_confirmed();
                 let sas = p.sas_string.clone().unwrap_or_default();
-                drop(st);
+                let confirm = p.confirm_message();
+                (sas, confirm)
+            } else {
+                (String::new(), None)
+            };
+            drop(st);
+            if confirm.is_some() {
                 log::info!("SAS confermato dall'utente: {sas}");
-                if let Some(confirm) = p.confirm_message() {
+                if let Some(confirm) = confirm {
                     let _ = AppShallow::send_raw(
                         app.state.clone(),
                         &protocol::PairConfirm {
@@ -221,26 +237,28 @@ impl App {
                         },
                     );
                 }
-                let ui = app.ui.clone();
-                ui.invoke(move |u| {
-                    u.set_status_text(
-                        "SAS confermato. In attesa della conferma dal telefono...".into(),
-                    );
-                });
             } else {
-                drop(st);
                 log::warn!("nessun pairing in corso");
             }
+            let ui = app.ui.clone();
+            let _ = ui.upgrade_in_event_loop(move |u| {
+                u.set_status_text(
+                    "SAS confermato. In attesa della conferma dal telefono...".into(),
+                );
+            });
         });
 
         let app = self.shallow();
         ui.on_pairing_reject(move || {
-            let _ = AppShallow::send_raw_result(app.state.clone(), false, "Abbinamento rifiutato dal PC.");
+            let _ = AppShallow::send_raw_result(
+                app.state.clone(),
+                false,
+                "Abbinamento rifiutato dal PC.",
+            );
             AppShallow::mark_disconnected(&app);
             log::info!("pairing rifiutato dall'utente");
         });
 
-        let app = self.shallow();
         ui.on_refresh_metrics(move || {
             log::info!("aggiornamento metriche: il telefono invia periodicamente Misure");
         });
@@ -255,7 +273,7 @@ impl App {
             .unwrap_or(8764);
         let app = self.shallow();
         let rt = self.rt.clone();
-        rt.spawn(async move {
+        rt.clone().spawn(async move {
             let listener = match TcpListener::bind(&addr).await {
                 Ok(l) => l,
                 Err(e) => {
@@ -270,7 +288,6 @@ impl App {
             let pc_name = "One More Hand PC".to_string();
             match WifiBeacon::new(tcp_port).await {
                 Ok(beacon) => {
-                    let app_clone = app.clone();
                     rt.spawn(async move {
                         if let Err(e) = beacon.run(&pc_device_id, &pc_name, tcp_port).await {
                             log::error!("beacon Wi-Fi terminato: {e}");
@@ -279,7 +296,10 @@ impl App {
                     let mut st = app.state.lock().unwrap();
                     st.wifi_discovery_active = true;
                     drop(st);
-                    log::info!("beacon Wi-Fi attivo su porta UDP {}", discovery::BEACON_PORT);
+                    log::info!(
+                        "beacon Wi-Fi attivo su porta UDP {}",
+                        crate::discovery::BEACON_PORT
+                    );
                 }
                 Err(e) => log::warn!("impossibile avviare beacon Wi-Fi: {e}"),
             }
@@ -303,7 +323,7 @@ impl App {
 
     /// Esegue un prompt: locale in PcOnly, altrimenti inoltro al telefono
     /// secondo la modalità selezionata dallo scheduler.
-    async fn run_send_prompt(app: AppShallow, ui: WeakHandle<MainWindowHandle>, prompt: &str) -> Result<()> {
+    async fn run_send_prompt(app: AppShallow, ui: Weak<MainWindow>, prompt: &str) -> Result<()> {
         let (mode, model_path, cli_path) = {
             let st = app.state.lock().unwrap();
             (st.mode, st.model_path.clone(), st.llama_cli_path.clone())
@@ -341,10 +361,10 @@ impl App {
                     chat.push(format!("> {prompt}"));
                     chat.push(line);
                     let text = chat.join("\n");
-                    ui.invoke(move |u| u.set_chat_text(text.into()));
+                    let _ = ui.upgrade_in_event_loop(move |u| u.set_chat_text(text.into()));
                 }
                 Err(e) => {
-                    ui.invoke(move |u| {
+                    let _ = ui.upgrade_in_event_loop(move |u| {
                         u.set_chat_text(
                             format!("{}\nerrore llama-cli: {e}", u.get_chat_text()).into(),
                         );
@@ -356,7 +376,7 @@ impl App {
 
         // Inoltro al telefono (RPC cifrato).
         if !app.state.lock().unwrap().phone_connected {
-            ui.invoke(move |u| {
+            let _ = ui.upgrade_in_event_loop(move |u| {
                 u.set_chat_text(
                     format!(
                         "{}\ntelefono non connesso: il prompt resta in locale (attiva PcOnly).",
@@ -378,7 +398,8 @@ impl App {
             timeout_ms: 60000,
         };
         let _ = AppShallow::send_raw(app.state.clone(), &msg);
-        ui.invoke(move |u| {
+        let prompt = prompt.to_string();
+        let _ = ui.upgrade_in_event_loop(move |u| {
             u.set_chat_text(
                 format!(
                     "{}\n> {}\n[in attesa di risposta dal telefono...]",
@@ -390,9 +411,11 @@ impl App {
         });
         Ok(())
     }
+}
 
+impl AppShallow {
     /// Gestisce una connessione TCP entrante (il telefono).
-    async fn handle_connection(self: AppShallow, stream: TcpStream) -> Result<()> {
+    async fn handle_connection(self, stream: TcpStream) -> Result<()> {
         let (mut rx, mut tx) = stream.into_split();
         let peer = rx.peer_addr()?;
         let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
@@ -406,7 +429,7 @@ impl App {
             st.handshake = HandshakePhase::ExpectHello;
         }
         self.ui_log("telefono collegato");
-        self.ui.invoke(|u| {
+        let _ = self.ui.upgrade_in_event_loop(|u| {
             u.set_phone_connected(true);
             u.set_status_text("Telefono collegato".into());
         });
@@ -438,7 +461,7 @@ impl App {
                                 if let Ok(msg) = protocol::PairResult::decode(&payload[..]) {
                                     if msg.ok {
                                         self.ui_log("PairResult ricevuto (chiaro): pairing completato");
-                                        self.ui.invoke(|u| u.set_status_text("Abbinamento completato."));
+                                        let _ = self.ui.upgrade_in_event_loop(|u| u.set_status_text("Abbinamento completato.".into()));
                                     } else {
                                         self.ui_log(&format!("PairResult: {}", msg.reason));
                                         self.mark_disconnected();
@@ -478,16 +501,21 @@ impl App {
         if st.channel.is_none() {
             match st.handshake {
                 HandshakePhase::ExpectHello => {
-                    let hello: protocol::Hello =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("Hello atteso: {e}")))?;
+                    let hello: protocol::Hello = Message::decode(payload)
+                        .map_err(|e| Error::Protocol(format!("Hello atteso: {e}")))?;
                     let mut p = pairing::Pairing::new(Role::Responder);
-                    let ack = p.respond_to_hello(&hello, vec![], "PC".into(), std::env::consts::OS.to_string());
+                    let ack = p.respond_to_hello(
+                        &hello,
+                        vec![],
+                        "PC".into(),
+                        std::env::consts::OS.to_string(),
+                    );
                     let sas = p.sas_string.clone().unwrap_or_default();
                     st.pairing = Some(p);
                     st.handshake = HandshakePhase::ExpectPairRequest;
                     drop(st);
                     self.ui_log(&format!("pairing avviato, SAS: {sas}"));
-                    self.ui.invoke(|u| {
+                    let _ = self.ui.upgrade_in_event_loop(|u| {
                         u.set_pairing_visible(true);
                         u.set_sas_text(sas.into());
                         u.set_status_text("Abbinamento: confronta il SAS sul telefono".into());
@@ -495,20 +523,29 @@ impl App {
                     return self.send_frame(&omh_core::protocol::encode_frame(&ack));
                 }
                 HandshakePhase::ExpectPairRequest => {
-                    let req: protocol::PairRequest =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("PairRequest atteso: {e}")))?;
-                    let pairing = st.pairing.as_mut().ok_or(Error::Pairing("stato pairing mancante".into()))?;
+                    let req: protocol::PairRequest = Message::decode(payload)
+                        .map_err(|e| Error::Protocol(format!("PairRequest atteso: {e}")))?;
+                    let pairing = st
+                        .pairing
+                        .as_mut()
+                        .ok_or(Error::Pairing("stato pairing mancante".into()))?;
                     let resp = pairing.handle_pair_request(&req, vec![])?;
                     let sas = pairing.sas_string.clone().unwrap_or_default();
+                    st.handshake = HandshakePhase::ExpectPairConfirm;
                     drop(st);
                     self.ui_log("PairRequest ricevuto, PairResponse inviato");
-                    self.ui.invoke(|u| u.set_sas_text(sas.into()));
+                    let _ = self
+                        .ui
+                        .upgrade_in_event_loop(|u| u.set_sas_text(sas.into()));
                     return self.send_frame(&omh_core::protocol::encode_frame(&resp));
                 }
                 HandshakePhase::ExpectPairConfirm => {
-                    let confirm: protocol::PairConfirm =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("PairConfirm atteso: {e}")))?;
-                    let pairing = st.pairing.as_mut().ok_or(Error::Pairing("stato pairing mancante".into()))?;
+                    let confirm: protocol::PairConfirm = Message::decode(payload)
+                        .map_err(|e| Error::Protocol(format!("PairConfirm atteso: {e}")))?;
+                    let pairing = st
+                        .pairing
+                        .as_mut()
+                        .ok_or(Error::Pairing("stato pairing mancante".into()))?;
                     let ok = pairing.handle_pair_confirm(&confirm)?;
                     drop(st);
                     if ok {
@@ -527,25 +564,45 @@ impl App {
                             let (shared, fixed_nonce) = p.session_keys().unwrap();
                             let pk_ours = p.our.public_bytes();
                             let pk_theirs = p.their_pubkey.as_ref().unwrap().to_bytes();
-                            (crypto::derive_session_key(shared, &pk_ours, &pk_theirs)?, fixed_nonce)
+                            (
+                                crypto::derive_session_key(&shared, &pk_ours, &pk_theirs)?,
+                                fixed_nonce,
+                            )
                         };
                         let mut st2 = self.state.lock().unwrap();
-                        st2.channel = Some(Channel { cipher, fixed_nonce: fixed, tx_seq: 0, rx_seq: 0 });
+                        st2.channel = Some(Channel {
+                            cipher,
+                            fixed_nonce: fixed,
+                            tx_seq: 0,
+                            rx_seq: 0,
+                        });
                         st2.handshake = HandshakePhase::Done;
                         st2.phone_connected = true;
                         st2.status_text = "Abbinamento riuscito. Canale cifrato attivo.".into();
                         drop(st2);
                         self.ui_log("pairing riuscito");
-                        self.ui.invoke(|u| {
+                        let _ = self.ui.upgrade_in_event_loop(|u| {
                             u.set_pairing_visible(false);
-                            u.set_status_text("Abbinamento riuscito. Canale cifrato attivo.".into());
+                            u.set_status_text(
+                                "Abbinamento riuscito. Canale cifrato attivo.".into(),
+                            );
                         });
                         // 3. PairResult è l'ultimo messaggio del pairing: va in chiaro
-                        return self.send_raw_result(true, "Abbinamento riuscito.");
+                        return AppShallow::send_raw_result(
+                            self.state.clone(),
+                            true,
+                            "Abbinamento riuscito.",
+                        );
                     } else {
                         self.ui_log("conferma telefono NON verificata");
-                        self.ui.invoke(|u| u.set_status_text("Abbinamento fallito: SAS non corrispondente."));
-                        return self.send_raw_result(false, "SAS non corrispondente.");
+                        let _ = self.ui.upgrade_in_event_loop(|u| {
+                            u.set_status_text("Abbinamento fallito: SAS non corrispondente.".into())
+                        });
+                        return AppShallow::send_raw_result(
+                            self.state.clone(),
+                            false,
+                            "SAS non corrispondente.",
+                        );
                     }
                 }
                 HandshakePhase::Done => unreachable!(),
@@ -553,12 +610,12 @@ impl App {
         }
 
         // Fase stabilita.
-        if let Ok(msg) = protocol::ComputeResponse::decode(&payload[..]) {
+        if let Ok(msg) = protocol::ComputeResponse::decode(payload) {
             drop(st);
             self.on_compute_response(&msg);
             return Ok(());
         }
-        if let Ok(msg) = protocol::ComputeRequest::decode(&payload[..]) {
+        if let Ok(msg) = protocol::ComputeRequest::decode(payload) {
             drop(st);
             let app = self.clone();
             let rt = self.rt.clone();
@@ -569,31 +626,34 @@ impl App {
             });
             return Ok(());
         }
-        if let Ok(msg) = protocol::Metrics::decode(&payload[..]) {
+        if let Ok(msg) = protocol::Metrics::decode(payload) {
             drop(st);
             self.on_metrics(&msg);
             return Ok(());
         }
-        if let Ok(msg) = protocol::Ping::decode(&payload[..]) {
+        if let Ok(msg) = protocol::Ping::decode(payload) {
             let _ = self.send_raw_proto(&protocol::Pong {
                 timestamp_ms: msg.timestamp_ms,
             });
             drop(st);
             return Ok(());
         }
-        if let Ok(_msg) = protocol::Pong::decode(&payload[..]) {
+        if let Ok(_msg) = protocol::Pong::decode(payload) {
             drop(st);
             return Ok(());
         }
-        if protocol::Disconnect::decode(&payload[..]).is_ok() {
+        if protocol::Disconnect::decode(payload).is_ok() {
             drop(st);
             self.mark_disconnected();
             return Ok(());
         }
-        if let Ok(msg) = protocol::ComputeRequest::decode(&payload[..]) {
+        if let Ok(msg) = protocol::ComputeRequest::decode(payload) {
             drop(st);
             // v1: il telefono esegue tutto; il PC risponde in locale solo in PcOnly (già gestito altrove).
-            log::info!("ComputeRequest ricevuto dal telefono (task {}), non gestito in questa versione", msg.task_type);
+            log::info!(
+                "ComputeRequest ricevuto dal telefono (task {}), non gestito in questa versione",
+                msg.task_type
+            );
             return Ok(());
         }
         drop(st);
@@ -608,18 +668,21 @@ impl App {
         st.logs.truncate(200);
         let text = st.logs.join("\n");
         let ui = self.ui.clone();
-        ui.invoke(move |u| u.set_log_text(text.into()));
+        let _ = ui.upgrade_in_event_loop(move |u| u.set_log_text(text.into()));
     }
 
     fn send_frame(&self, payload: &[u8]) -> Result<()> {
-        let (tx, cipher, fixed, seq) = {
+        let (tx, channel) = {
             let st = self.state.lock().unwrap();
             let tx = st.link_tx.as_ref().ok_or(Error::ConnectionClosed)?;
-            let channel = st.channel.as_ref().map(|c| (c.cipher.clone(), c.fixed_nonce, c.tx_seq));
+            let channel = st
+                .channel
+                .as_ref()
+                .map(|c| (c.cipher.clone(), c.fixed_nonce, c.tx_seq));
             (tx.clone(), channel)
         };
-        let payload = match (cipher, fixed, seq) {
-            (Some(cipher), Some(fixed), Some(seq)) => {
+        let payload = match channel {
+            Some((cipher, fixed, seq)) => {
                 let encrypted = crypto::encrypt(&cipher, seq, &fixed, payload)?;
                 if let Ok(mut st) = self.state.lock() {
                     if let Some(c) = st.channel.as_mut() {
@@ -636,6 +699,7 @@ impl App {
     fn send_raw(state: Arc<Mutex<AppState>>, msg: &impl prost::Message) -> Result<()> {
         let st = state.lock().unwrap();
         let tx = st.link_tx.as_ref().ok_or(Error::ConnectionClosed)?;
+        let tx = tx.clone();
         drop(st);
         let payload = omh_core::protocol::encode_frame(msg);
         tx.send(payload).map_err(|_| Error::ConnectionClosed)
@@ -648,6 +712,7 @@ impl App {
     fn send_raw_result(state: Arc<Mutex<AppState>>, ok: bool, reason: &str) -> Result<()> {
         let st = state.lock().unwrap();
         let tx = st.link_tx.as_ref().ok_or(Error::ConnectionClosed)?;
+        let tx = tx.clone();
         drop(st);
         let payload = omh_core::protocol::encode_frame(&protocol::PairResult {
             ok,
@@ -662,7 +727,7 @@ impl App {
         drop(st);
         match channel {
             Some(c) => {
-                let mut seq = c.rx_seq;
+                let seq = c.rx_seq;
                 let pt = crypto::decrypt(&c.cipher, seq, &c.fixed_nonce, payload)?;
                 if let Ok(mut st) = self.state.lock() {
                     if let Some(c) = st.channel.as_mut() {
@@ -687,7 +752,9 @@ impl App {
         st.chat.truncate(500);
         let text = st.chat.join("\n");
         drop(st);
-        self.ui.invoke(move |u| u.set_chat_text(text.into()));
+        let _ = self
+            .ui
+            .upgrade_in_event_loop(move |u| u.set_chat_text(text.into()));
     }
 
     /// Gestisce una ComputeRequest entrante dal telefono: esegue l'inferenza
@@ -709,7 +776,10 @@ impl App {
             .get("temperature")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.7);
-        match runner.infer(&model_path, &text, n_predict, temperature).await {
+        match runner
+            .infer(&model_path, &text, n_predict, temperature)
+            .await
+        {
             Ok(res) => {
                 let response = protocol::ComputeResponse {
                     task_type: msg.task_type.clone(),
@@ -743,7 +813,9 @@ impl App {
 
     fn on_metrics(&self, msg: &protocol::Metrics) {
         let m = DeviceMetrics::from_proto(msg);
-        let batt = m.battery_level_percent.map_or("?".into(), |p| format!("{p}%"));
+        let batt = m
+            .battery_level_percent
+            .map_or("?".into(), |p| format!("{p}%"));
         let temp = m.temperature_c.map_or("?".into(), |t| format!("{t}°C"));
         let txt = format!(
             "RAM {}/{} MB | CPU {:.0}% | Batteria {} | Temp {} | Collegamento {:.1} MB/s | {}",
@@ -753,13 +825,19 @@ impl App {
             batt,
             temp,
             m.conn_mbps,
-            if m.battery_charging { "in carica" } else { "scarica" }
+            if m.battery_charging.unwrap_or(false) {
+                "in carica"
+            } else {
+                "scarica"
+            }
         );
         let mut st = self.state.lock().unwrap();
         st.phone_metrics = txt.clone();
         st.phone_device_metrics = Some(m.clone());
         drop(st);
-        self.ui.invoke(move |u| u.set_phone_metrics(txt.into()));
+        let _ = self
+            .ui
+            .upgrade_in_event_loop(move |u| u.set_phone_metrics(txt.into()));
     }
 
     fn mark_disconnected(&self) {
@@ -774,7 +852,7 @@ impl App {
         st.phone_device_metrics = None;
         drop(st);
         self.ui_log("telefono disconnesso");
-        self.ui.invoke(|u| {
+        let _ = self.ui.upgrade_in_event_loop(|u| {
             u.set_phone_connected(false);
             u.set_status_text("Telefono disconnesso".into());
             u.set_pairing_visible(false);
