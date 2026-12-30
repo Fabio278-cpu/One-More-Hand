@@ -42,21 +42,13 @@ impl WifiBeacon {
 
     /// Trasmette beacon indefinitamente ogni `BEACON_INTERVAL_SECS`.
     /// Il task termina quando il `JoinHandle` viene abortito dal chiamante.
-    pub async fn run(
-        &self,
-        device_id: &str,
-        pc_name: &str,
-        tcp_port: u16,
-    ) -> Result<()> {
+    pub async fn run(&self, device_id: &str, pc_name: &str, tcp_port: u16) -> Result<()> {
         let broadcast = SocketAddrV4::new(Ipv4Addr::new(255, 255, 255, 255), BEACON_PORT);
         let payload = beacon_payload(device_id, pc_name, tcp_port);
         let mut tick = interval(Duration::from_secs(BEACON_INTERVAL_SECS));
         loop {
             tick.tick().await;
-            let _ = self
-                .sock
-                .send_to(payload.as_bytes(), broadcast.into())
-                .await;
+            let _ = self.sock.send_to(payload.as_bytes(), broadcast).await;
         }
     }
 }

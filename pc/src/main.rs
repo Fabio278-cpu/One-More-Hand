@@ -4,12 +4,10 @@ mod app;
 mod discovery;
 mod runner;
 
-slint::include_modules!();
-
 use anyhow::{Context, Result};
-use app::App;
+use app::{App, MainWindow};
+use slint::ComponentHandle;
 use std::sync::Arc;
-use tokio::net::TcpListener;
 
 fn main() -> Result<()> {
     env_logger::init();
@@ -18,7 +16,7 @@ fn main() -> Result<()> {
     let app = Arc::new(App::new(rt.handle().clone(), ui.as_weak()));
     app.bind_ui(&ui);
     app.start_server()?;
-    ui.show();
+    let _ = ui.show();
     slint::run_event_loop().context("event loop Slint terminato con errore")?;
     Ok(())
 }
