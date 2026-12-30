@@ -56,10 +56,6 @@ class TcpClient(
     /** Mette in coda un frame già incodificato (es. output di OmhCodec.encodeFrame). */
     fun send(frame: ByteArray) {
         outQueue.offer(frame)
-        synchronized(outQueue) {
-            outQueue.addLast(frame)
-            outQueue.notifyAll()
-        }
     }
 
     fun close() {
