@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import java.io.IOException
 import java.net.Socket
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
@@ -29,8 +31,7 @@ class TcpClient(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val socket = Socket()
     private var outWriter: java.io.OutputStream? = null
-    private val outQueue = java.util.ArrayDeque<ByteArray>()
-    private val outMonitor = Any()
+    private val outQueue = LinkedBlockingQueue<ByteArray>()
     private var running = false
 
     fun connect() {
@@ -54,10 +55,7 @@ class TcpClient(
 
     /** Mette in coda un frame già incodificato (es. output di OmhCodec.encodeFrame). */
     fun send(frame: ByteArray) {
-        synchronized(outMonitor) {
-            outQueue.addLast(frame)
-            outMonitor.notifyAll()
-        }
+        outQueue.offer(frame)
     }
 
     fun close() {
@@ -92,10 +90,7 @@ class TcpClient(
             if (output == null) return@thread
             try {
                 while (running) {
-                    val frame: ByteArray? = synchronized(outMonitor) {
-                        while (outQueue.isEmpty() && running) outMonitor.wait()
-                        outQueue.pollFirst()
-                    }
+                    val frame = if (running) outQueue.poll(50, TimeUnit.MILLISECONDS) else null
                     if (frame != null) {
                         output.write(frame)
                         output.flush()
