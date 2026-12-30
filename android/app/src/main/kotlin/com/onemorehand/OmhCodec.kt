@@ -460,6 +460,37 @@ fun decodePong(buf: ByteArray): Pong {
 fun encodeFrame(payload: ByteArray): ByteArray =
     ByteBuffer.allocate(4 + payload.size).order(ByteOrder.BIG_ENDIAN).putInt(payload.size).put(payload).array()
 
+/** API compatibile con il resto dell'app; delega alle funzioni top-level del codec. */
+object OmhCodec {
+    fun encodeFrame(payload: ByteArray) = com.onemorehand.encodeFrame(payload)
+    fun encodeHello(value: Hello) = com.onemorehand.encodeHello(value)
+    fun encodeHelloAck(value: HelloAck) = com.onemorehand.encodeHelloAck(value)
+    fun encodePairRequest(value: PairRequest) = com.onemorehand.encodePairRequest(value)
+    fun encodePairResponse(value: PairResponse) = com.onemorehand.encodePairResponse(value)
+    fun encodePairConfirm(value: PairConfirm) = com.onemorehand.encodePairConfirm(value)
+    fun encodePairResult(value: PairResult) = com.onemorehand.encodePairResult(value)
+    fun encodeComputeRequest(value: ComputeRequest) = com.onemorehand.encodeComputeRequest(value)
+    fun encodeComputeResponse(value: ComputeResponse) = com.onemorehand.encodeComputeResponse(value)
+    fun encodeMetrics(value: Metrics) = com.onemorehand.encodeMetrics(value)
+    fun encodeStatus(value: Status) = com.onemorehand.encodeStatus(value)
+    fun encodeDisconnect() = com.onemorehand.encodeDisconnect()
+    fun encodePing(value: Ping) = com.onemorehand.encodePing(value)
+    fun encodePong(value: Pong) = com.onemorehand.encodePong(value)
+
+    fun decodeHello(payload: ByteArray) = com.onemorehand.decodeHello(payload)
+    fun decodeHelloAck(payload: ByteArray) = com.onemorehand.decodeHelloAck(payload)
+    fun decodePairRequest(payload: ByteArray) = com.onemorehand.decodePairRequest(payload)
+    fun decodePairResponse(payload: ByteArray) = com.onemorehand.decodePairResponse(payload)
+    fun decodePairConfirm(payload: ByteArray) = com.onemorehand.decodePairConfirm(payload)
+    fun decodePairResult(payload: ByteArray) = com.onemorehand.decodePairResult(payload)
+    fun decodeComputeRequest(payload: ByteArray) = com.onemorehand.decodeComputeRequest(payload)
+    fun decodeComputeResponse(payload: ByteArray) = com.onemorehand.decodeComputeResponse(payload)
+    fun decodeMetrics(payload: ByteArray) = com.onemorehand.decodeMetrics(payload)
+    fun decodeStatus(payload: ByteArray) = com.onemorehand.decodeStatus(payload)
+    fun decodePing(payload: ByteArray) = com.onemorehand.decodePing(payload)
+    fun decodePong(payload: ByteArray) = com.onemorehand.decodePong(payload)
+}
+
 /**
  * Decodifica un frame da un buffer che può contenere frame parziali o multipli.
  * Restituisce (payload, byte consumuti) oppure null se il frame non è completo.
