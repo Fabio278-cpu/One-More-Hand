@@ -29,10 +29,10 @@ jobs:
         run: |
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
-[target.x86_64-pc-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-ar = "x86_64-w64-mingw32-ar"
-EOF
+          [target.x86_64-pc-windows-gnu]
+          linker = "x86_64-w64-mingw32-gcc"
+          ar = "x86_64-w64-mingw32-ar"
+          EOF
 
       - name: Test omh-core (nativi sull'host)
         run: cargo test -p omh-core
