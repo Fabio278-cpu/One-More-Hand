@@ -87,7 +87,6 @@ EOF
           ndk: 25.1.8937393
           cmdline-tools: latest
 
-      - name: Scarica llama.cpp (motore di calcolo per la JNI)
       - name: Scarica llama.cpp (motore di calcolo per la JNI, pinned per riproducibilità)
         run: git clone --depth 1 --branch b10058 https://github.com/ggml-org/llama.cpp android/jni/llama.cpp
 
@@ -121,16 +120,12 @@ EOF
     steps:
       - uses: actions/checkout@v4
 
-      - name: Scarica artefatti
+      - name: Scarica artefatto PC
         uses: actions/download-artifact@v5
         with:
-          path: dist
-          merge-multiple: true
           name: omh-pc-windows
           path: dist/pc
 
-      - name: Scarica artefatti
-        uses: actions/download-artifact@v5
       - name: Scarica artefatto Android
         uses: actions/download-artifact@v4
         with:
@@ -139,8 +134,10 @@ EOF
 
       - name: Calcola SHA-256
         run: |
+          cp dist/pc/omh-pc.exe dist/
+          cp dist/android/app-release.apk dist/
           cd dist
-          sha256sum * > omh-one-more-hand-${{ github.ref_name }}.sha256
+          sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ github.ref_name }}.sha256
           cat omh-one-more-hand-${{ github.ref_name }}.sha256
 
       - name: Crea e pubblica Release su GitHub

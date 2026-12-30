@@ -14,7 +14,10 @@ fn main() {
     if let Some(build_dir) = out_path.parent().and_then(|p| p.parent()) {
         std::fs::create_dir_all(build_dir.join("omh-pc"))
             .expect("impossibile creare cartella build/omh-pc");
-        std::fs::write(build_dir.join("omh-pc").join("SLINT_DEFAULT_STYLE.txt"), contents)
-            .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt in build/omh-pc");
+        std::fs::write(
+            build_dir.join("omh-pc").join("SLINT_DEFAULT_STYLE.txt"),
+            contents,
+        )
+        .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt in build/omh-pc");
     }
 }

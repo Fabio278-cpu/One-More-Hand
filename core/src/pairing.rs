@@ -17,8 +17,8 @@
 
 use crate::crypto::{self, Ephemeral};
 use crate::error::Error;
-use crate::Result;
 use crate::protocol::{self, Hello, HelloAck, PairConfirm, PairRequest, PairResponse, PairResult};
+use crate::Result;
 use x25519_dalek::PublicKey;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -111,13 +111,11 @@ impl Pairing {
     }
 
     /// Chi-inizia riceve `HelloAck`: calcola segreto condiviso e SAS, restituisce `PairRequest`.
-    pub fn handle_hello_ack(
-        &mut self,
-        ack: &HelloAck,
-        _device_id: Vec<u8>,
-    ) -> Result<PairRequest> {
+    pub fn handle_hello_ack(&mut self, ack: &HelloAck, _device_id: Vec<u8>) -> Result<PairRequest> {
         if self.role != Role::Initiator {
-            return Err(Error::Pairing("il chi-inizia non può ricevere HelloAck due volte".into()));
+            return Err(Error::Pairing(
+                "il chi-inizia non può ricevere HelloAck due volte".into(),
+            ));
         }
         let their_pubkey = {
             let bytes: [u8; 32] = <[u8; 32]>::try_from(ack.ephemeral_pubkey.as_slice())
@@ -142,7 +140,9 @@ impl Pairing {
         _device_id: Vec<u8>,
     ) -> Result<PairResponse> {
         if self.role != Role::Responder {
-            return Err(Error::Pairing("il rispondente non può ricevere PairRequest da sé stesso".into()));
+            return Err(Error::Pairing(
+                "il rispondente non può ricevere PairRequest da sé stesso".into(),
+            ));
         }
         let their_pubkey = {
             let bytes: [u8; 32] = <[u8; 32]>::try_from(req.ephemeral_pubkey.as_slice())
@@ -164,7 +164,9 @@ impl Pairing {
     /// Chi-inizia riceve `PairResponse`: memorizza l'impegno del peer.
     pub fn handle_pair_response(&mut self, resp: &PairResponse) -> Result<()> {
         if self.role != Role::Initiator {
-            return Err(Error::Pairing("solo il chi-inizia riceve PairResponse".into()));
+            return Err(Error::Pairing(
+                "solo il chi-inizia riceve PairResponse".into(),
+            ));
         }
         self.their_commitment = Some(resp.sas_commitment.clone());
         self.state = PairingState::SasDisplayed;
@@ -177,11 +179,7 @@ impl Pairing {
             .their_pubkey
             .ok_or_else(|| Error::Pairing("chi pubblica del peer mancante".into()))?;
         let shared = crypto::shared_secret(&self.our.secret, &their);
-        let sas = crypto::sas_digits(
-            &shared,
-            &self.our.public_bytes(),
-            &their.to_bytes(),
-        );
+        let sas = crypto::sas_digits(&shared, &self.our.public_bytes(), &their.to_bytes());
         self.shared = Some(shared);
         self.sas = Some(sas);
         self.sas_string = Some(crypto::sas_format(sas));
@@ -275,7 +273,8 @@ mod tests {
         let mut pc = Pairing::new(Role::Responder);
 
         // 1. telefono -> PC: Hello
-        let hello = phone.initiator_start(b"tel-01".to_vec(), "Telefono".into(), "Android 14".into());
+        let hello =
+            phone.initiator_start(b"tel-01".to_vec(), "Telefono".into(), "Android 14".into());
 
         // 2. PC -> telefono: HelloAck
         let ack = pc.respond_to_hello(&hello, b"pc-01".to_vec(), "PC".into(), "Windows".into());
@@ -328,7 +327,9 @@ mod tests {
         pc.user_confirmed();
 
         // confirm contraffatto
-        let fake = PairConfirm { sas_confirm: vec![0; 32] };
+        let fake = PairConfirm {
+            sas_confirm: vec![0; 32],
+        };
         assert!(!pc.handle_pair_confirm(&fake).unwrap());
         assert_eq!(pc.state, PairingState::Failed);
     }

@@ -14,14 +14,14 @@
 use crate::discovery::{self, WifiBeacon};
 use crate::runner::LlamaCliRunner;
 use crate::MainWindow;
+use aes_gcm::Aes256Gcm;
 use omh_core::crypto;
 use omh_core::error::Error;
 use omh_core::metrics::DeviceMetrics;
 use omh_core::pairing::{self, Role};
 use omh_core::protocol;
-use omh_core::Result;
 use omh_core::scheduler;
-use aes_gcm::Aes256Gcm;
+use omh_core::Result;
 use prost::Message;
 use rand::random;
 use slint::SharedString;
@@ -202,7 +202,10 @@ impl App {
             st.engine_enabled = !st.engine_enabled;
             let on = st.engine_enabled;
             drop(st);
-            log::info!("motore telefono {}", if on { "attivato" } else { "disattivato" });
+            log::info!(
+                "motore telefono {}",
+                if on { "attivato" } else { "disattivato" }
+            );
         });
 
         let app = self.shallow();
@@ -281,7 +284,10 @@ impl App {
                     let mut st = app.state.lock().unwrap();
                     st.wifi_discovery_active = true;
                     drop(st);
-                    log::info!("beacon Wi-Fi attivo su porta UDP {}", discovery::BEACON_PORT);
+                    log::info!(
+                        "beacon Wi-Fi attivo su porta UDP {}",
+                        discovery::BEACON_PORT
+                    );
                 }
                 Err(e) => log::warn!("impossibile avviare beacon Wi-Fi: {e}"),
             }
@@ -347,9 +353,7 @@ impl App {
                     app.notify(UiCommand::ChatText(text));
                 }
                 Err(e) => {
-                    app.notify(UiCommand::ChatText(
-                        format!("errore llama-cli: {e}").into(),
-                    ));
+                    app.notify(UiCommand::ChatText(format!("errore llama-cli: {e}").into()));
                 }
             }
             return Ok(());
@@ -429,7 +433,11 @@ impl AppShallow {
     fn send_frame(&self, payload: &[u8]) -> Result<()> {
         let (tx, channel) = {
             let st = self.state.lock().unwrap();
-            let tx = st.link_tx.as_ref().cloned().ok_or(Error::ConnectionClosed)?;
+            let tx = st
+                .link_tx
+                .as_ref()
+                .cloned()
+                .ok_or(Error::ConnectionClosed)?;
             let channel = st.channel.clone();
             (tx, channel)
         };
@@ -451,7 +459,10 @@ impl AppShallow {
     fn send_raw(&self, msg: &impl prost::Message) -> Result<()> {
         let tx = {
             let st = self.state.lock().unwrap();
-            st.link_tx.as_ref().cloned().ok_or(Error::ConnectionClosed)?
+            st.link_tx
+                .as_ref()
+                .cloned()
+                .ok_or(Error::ConnectionClosed)?
         };
         let payload = omh_core::protocol::encode_frame(msg);
         tx.send(payload).map_err(|_| Error::ConnectionClosed)
@@ -465,7 +476,10 @@ impl AppShallow {
     fn send_raw_result(&self, ok: bool, reason: &str) -> Result<()> {
         let tx = {
             let st = self.state.lock().unwrap();
-            st.link_tx.as_ref().cloned().ok_or(Error::ConnectionClosed)?
+            st.link_tx
+                .as_ref()
+                .cloned()
+                .ok_or(Error::ConnectionClosed)?
         };
         let payload = omh_core::protocol::encode_frame(&protocol::PairResult {
             ok,
@@ -527,7 +541,10 @@ impl AppShallow {
             .get("temperature")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.7);
-        match runner.infer(&model_path, &text, n_predict, temperature).await {
+        match runner
+            .infer(&model_path, &text, n_predict, temperature)
+            .await
+        {
             Ok(res) => {
                 let response = protocol::ComputeResponse {
                     task_type: msg.task_type.clone(),
@@ -561,7 +578,9 @@ impl AppShallow {
 
     fn on_metrics(&self, msg: &protocol::Metrics) {
         let m = DeviceMetrics::from_proto(msg);
-        let batt = m.battery_level_percent.map_or("?".into(), |p| format!("{p}%"));
+        let batt = m
+            .battery_level_percent
+            .map_or("?".into(), |p| format!("{p}%"));
         let temp = m.temperature_c.map_or("?".into(), |t| format!("{t}°C"));
         let txt = format!(
             "RAM {}/{} MB | CPU {:.0}% | Batteria {} | Temp {} | Collegamento {:.1} MB/s | {}",
@@ -669,10 +688,15 @@ impl AppShallow {
         if st.channel.is_none() {
             match st.handshake {
                 HandshakePhase::ExpectHello => {
-                    let hello: protocol::Hello =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("Hello atteso: {e}")))?;
+                    let hello: protocol::Hello = Message::decode(&payload[..])
+                        .map_err(|e| Error::Protocol(format!("Hello atteso: {e}")))?;
                     let mut p = pairing::Pairing::new(Role::Responder);
-                    let ack = p.respond_to_hello(&hello, vec![], "PC".into(), std::env::consts::OS.to_string());
+                    let ack = p.respond_to_hello(
+                        &hello,
+                        vec![],
+                        "PC".into(),
+                        std::env::consts::OS.to_string(),
+                    );
                     let sas = p.sas_string.clone().unwrap_or_default();
                     st.pairing = Some(p);
                     st.handshake = HandshakePhase::ExpectPairRequest;
@@ -686,9 +710,12 @@ impl AppShallow {
                     return self.send_frame(&omh_core::protocol::encode_frame(&ack));
                 }
                 HandshakePhase::ExpectPairRequest => {
-                    let req: protocol::PairRequest =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("PairRequest atteso: {e}")))?;
-                    let pairing = st.pairing.as_mut().ok_or(Error::Pairing("stato pairing mancante".into()))?;
+                    let req: protocol::PairRequest = Message::decode(&payload[..])
+                        .map_err(|e| Error::Protocol(format!("PairRequest atteso: {e}")))?;
+                    let pairing = st
+                        .pairing
+                        .as_mut()
+                        .ok_or(Error::Pairing("stato pairing mancante".into()))?;
                     let resp = pairing.handle_pair_request(&req, vec![])?;
                     let sas = pairing.sas_string.clone().unwrap_or_default();
                     drop(st);
@@ -697,9 +724,12 @@ impl AppShallow {
                     return self.send_frame(&omh_core::protocol::encode_frame(&resp));
                 }
                 HandshakePhase::ExpectPairConfirm => {
-                    let confirm: protocol::PairConfirm =
-                        Message::decode(&payload[..]).map_err(|e| Error::Protocol(format!("PairConfirm atteso: {e}")))?;
-                    let pairing = st.pairing.as_mut().ok_or(Error::Pairing("stato pairing mancante".into()))?;
+                    let confirm: protocol::PairConfirm = Message::decode(&payload[..])
+                        .map_err(|e| Error::Protocol(format!("PairConfirm atteso: {e}")))?;
+                    let pairing = st
+                        .pairing
+                        .as_mut()
+                        .ok_or(Error::Pairing("stato pairing mancante".into()))?;
                     let ok = pairing.handle_pair_confirm(&confirm)?;
                     drop(st);
                     if ok {
@@ -718,10 +748,18 @@ impl AppShallow {
                             let (shared, fixed_nonce) = p.session_keys().unwrap();
                             let pk_ours = p.our.public_bytes();
                             let pk_theirs = p.their_pubkey.as_ref().unwrap().to_bytes();
-                            (crypto::derive_session_key(&shared, &pk_ours, &pk_theirs)?, fixed_nonce)
+                            (
+                                crypto::derive_session_key(&shared, &pk_ours, &pk_theirs)?,
+                                fixed_nonce,
+                            )
                         };
                         let mut st2 = self.state.lock().unwrap();
-                        st2.channel = Some(Channel { cipher, fixed_nonce: fixed, tx_seq: 0, rx_seq: 0 });
+                        st2.channel = Some(Channel {
+                            cipher,
+                            fixed_nonce: fixed,
+                            tx_seq: 0,
+                            rx_seq: 0,
+                        });
                         st2.handshake = HandshakePhase::Done;
                         st2.phone_connected = true;
                         st2.status_text = "Abbinamento riuscito. Canale cifrato attivo.".into();
@@ -786,7 +824,10 @@ impl AppShallow {
         if let Ok(msg) = protocol::ComputeRequest::decode(&payload[..]) {
             drop(st);
             // v1: il telefono esegue tutto; il PC risponde in locale solo in PcOnly (già gestito altrove).
-            log::info!("ComputeRequest ricevuto dal telefono (task {}), non gestito in questa versione", msg.task_type);
+            log::info!(
+                "ComputeRequest ricevuto dal telefono (task {}), non gestito in questa versione",
+                msg.task_type
+            );
             return Ok(());
         }
         drop(st);
