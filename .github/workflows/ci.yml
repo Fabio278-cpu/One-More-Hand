@@ -102,7 +102,12 @@ jobs:
           gradle wrapper --gradle-version 8.2
 
       - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
-        run: ./gradlew assembleRelease
+        run: |
+          ./gradlew assembleRelease
+          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" app/build/outputs/apk/release/app-release.apk
         working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
