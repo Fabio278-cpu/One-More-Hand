@@ -42,6 +42,8 @@ object MetricsReader {
         val mem = readMemory()
         val cpu = readCpuPercent()
         val batt = readBattery(context)
+        val batteryLevelPercent = batt.first
+        val (batteryCharging, temperatureC) = batt.second
         val net = readNetMbps()
         val deviceId = readDeviceId(context)
         val os = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
@@ -51,9 +53,9 @@ object MetricsReader {
             ramTotalMb = mem.total,
             ramUsedMb = mem.used,
             cpuPercent = cpu,
-            batteryLevelPercent = batt.level,
-            batteryCharging = batt.charging,
-            temperatureC = batt.temp,
+            batteryLevelPercent = batteryLevelPercent,
+            batteryCharging = batteryCharging,
+            temperatureC = temperatureC,
             connMbps = net,
         )
     }

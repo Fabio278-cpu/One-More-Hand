@@ -176,7 +176,8 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             val parts = addr.split(":")
             if (parts.size != 2) { log("indirizzo invalido (usa host:porta)"); return@setOnClickListener }
             val host = parts[0]
-            val port = parts[1].toIntOrNull() ?: { log("porta invalida"); return@setOnClickListener }
+            val port = parts[1].toIntOrNull()
+            if (port == null) { log("porta invalida"); return@setOnClickListener }
             log("connessione a $addr ...")
             client = TcpClient(host, port, this)
             client!!.connect()
@@ -307,7 +308,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
     private fun dispatchFrameUi(payload: ByteArray) {
         // PairResult è l'ultimo messaggio del pairing: viaggia sempre in chiaro
         // (tag campo 1 = 0x08), indipendentemente dallo stato in cui ci troviamo.
-        if payload.firstOrNull() == 0x08 {
+        if (payload.firstOrNull()?.toInt() == 0x08) {
             try {
                 val result = OmhCodec.decodePairResult(payload)
                 if (result.ok) {
@@ -377,11 +378,11 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                         ?: throw IllegalStateException("canale cifrato mancante")
                     val plain = OmhCrypto.aesGcmDecrypt(
                         channel.key,
-                        channel.rxSeq,
+                        channel.rxSeq.get(),
                         channel.fixedNonce,
                         payload,
                     )
-                    channel.rxSeq += 1
+                    channel.rxSeq.incrementAndGet()
                     dispatchPlain(plain)
                 } catch (e: Exception) {
                     log("decodifica frame cifrato: ${e.message}")
