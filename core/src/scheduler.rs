@@ -183,12 +183,18 @@ impl ModeScheduler {
             let p = phone.expect("telefono presente quando phone_fast e' true");
             (
                 EngineKind::Phone,
-                format!("telefono {:.1} tok/s vs PC {:.1} tok/s", p.tok_per_sec, pc.tok_per_sec_estimate),
+                format!(
+                    "telefono {:.1} tok/s vs PC {:.1} tok/s",
+                    p.tok_per_sec, pc.tok_per_sec_estimate
+                ),
             )
         } else {
             (
                 EngineKind::Pc,
-                format!("PC {:.1} tok/s (telefono non disponibile o più lento)", pc.tok_per_sec_estimate),
+                format!(
+                    "PC {:.1} tok/s (telefono non disponibile o più lento)",
+                    pc.tok_per_sec_estimate
+                ),
             )
         }
     }
@@ -221,7 +227,11 @@ pub enum Adaptation {
 }
 
 /// Converte le misure grezze del dispositivo in un report telefonico.
-pub fn phone_report_from_metrics(m: &DeviceMetrics, tok_per_sec: f64, latency_ms: u64) -> PhoneReport {
+pub fn phone_report_from_metrics(
+    m: &DeviceMetrics,
+    tok_per_sec: f64,
+    latency_ms: u64,
+) -> PhoneReport {
     PhoneReport {
         connected: true,
         tok_per_sec,
@@ -252,14 +262,20 @@ mod tests {
     #[test]
     fn phone_only_connected_uses_phone() {
         let s = ModeScheduler::new(Mode::PhoneOnly);
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         assert_eq!(s.select(Some(&usable_phone()), &pc), Mode::PhoneOnly);
     }
 
     #[test]
     fn phone_only_disconnected_falls_back_to_pc() {
         let s = ModeScheduler::new(Mode::PhoneOnly);
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let mut phone = usable_phone();
         phone.connected = false;
         assert_eq!(s.select(Some(&phone), &pc), Mode::PcOnly);
@@ -268,7 +284,10 @@ mod tests {
     #[test]
     fn throttled_phone_falls_back_to_pc() {
         let s = ModeScheduler::new(Mode::SharedRpc);
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let mut phone = usable_phone();
         phone.temperature_c = Some(48);
         assert_eq!(s.select(Some(&phone), &pc), Mode::PcOnly);
@@ -277,7 +296,10 @@ mod tests {
     #[test]
     fn low_battery_falls_back_to_pc() {
         let s = ModeScheduler::new(Mode::SplitTasks);
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let mut phone = usable_phone();
         phone.battery_percent = Some(10);
         phone.battery_charging = false;
@@ -287,7 +309,10 @@ mod tests {
     #[test]
     fn pc_only_always_stays_pc() {
         let s = ModeScheduler::new(Mode::PcOnly);
-        let pc = PcReport { tok_per_sec_estimate: 1.0, ram_free_mb: 100 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 1.0,
+            ram_free_mb: 100,
+        };
         assert_eq!(s.select(Some(&usable_phone()), &pc), Mode::PcOnly);
     }
 
@@ -295,7 +320,10 @@ mod tests {
     fn pc_continues_alone_when_phone_disconnects() {
         // Modalità condivisa: il telefono si scollega a metà sessione.
         let s = ModeScheduler::new(Mode::SharedRpc);
-        let pc = PcReport { tok_per_sec_estimate: 25.0, ram_free_mb: 4096 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 25.0,
+            ram_free_mb: 4096,
+        };
         let mut phone = usable_phone();
         phone.connected = false;
         assert_eq!(s.select(Some(&phone), &pc), Mode::PcOnly);
@@ -304,7 +332,10 @@ mod tests {
     #[test]
     fn fastest_engine_prefers_phone_when_measurably_faster() {
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 20.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 20.0,
+            ram_free_mb: 8000,
+        };
         let (engine, reason) = ModeScheduler::fastest_engine(phone.as_ref(), &pc);
         assert_eq!(engine, EngineKind::Phone);
         assert!(!reason.is_empty());
@@ -322,14 +353,20 @@ mod tests {
         let mut phone = usable_phone();
         phone.temperature_c = Some(36);
         phone.ram_free_mb = 600;
-        assert_eq!(ModeScheduler::adapt_load(&phone), Adaptation::PreferSmallModel);
+        assert_eq!(
+            ModeScheduler::adapt_load(&phone),
+            Adaptation::PreferSmallModel
+        );
     }
 
     #[test]
     fn route_task_split_tasks_chat_to_phone() {
         let s = ModeScheduler::new(Mode::SplitTasks);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("chat", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::SplitTasks);
         assert_eq!(engine, EngineKind::Phone);
@@ -339,7 +376,10 @@ mod tests {
     fn route_task_split_tasks_summarize_to_phone() {
         let s = ModeScheduler::new(Mode::SplitTasks);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("summarize", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::SplitTasks);
         assert_eq!(engine, EngineKind::Phone);
@@ -349,7 +389,10 @@ mod tests {
     fn route_task_split_tasks_calc_to_pc() {
         let s = ModeScheduler::new(Mode::SplitTasks);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("calc", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::SplitTasks);
         assert_eq!(engine, EngineKind::Pc);
@@ -359,7 +402,10 @@ mod tests {
     fn route_task_split_tasks_code_to_pc() {
         let s = ModeScheduler::new(Mode::SplitTasks);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("code", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::SplitTasks);
         assert_eq!(engine, EngineKind::Pc);
@@ -369,7 +415,10 @@ mod tests {
     fn route_task_unknown_task_type_to_phone_when_usable() {
         let s = ModeScheduler::new(Mode::SplitTasks);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("translate", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::SplitTasks);
         assert_eq!(engine, EngineKind::Phone);
@@ -380,7 +429,10 @@ mod tests {
         let s = ModeScheduler::new(Mode::PhoneOnly);
         let mut phone = usable_phone();
         phone.connected = false;
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("chat", Some(&phone), &pc);
         assert_eq!(mode, Mode::PcOnly);
         assert_eq!(engine, EngineKind::Pc);
@@ -391,7 +443,10 @@ mod tests {
         let s = ModeScheduler::new(Mode::SharedRpc);
         let mut phone = usable_phone();
         phone.temperature_c = Some(48);
-        let pc = PcReport { tok_per_sec_estimate: 30.0, ram_free_mb: 8000 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 30.0,
+            ram_free_mb: 8000,
+        };
         let (mode, engine) = s.route_task("chat", Some(&phone), &pc);
         assert_eq!(mode, Mode::PcOnly);
         assert_eq!(engine, EngineKind::Pc);
@@ -401,7 +456,10 @@ mod tests {
     fn route_task_pc_only_always_pc() {
         let s = ModeScheduler::new(Mode::PcOnly);
         let phone = Some(usable_phone());
-        let pc = PcReport { tok_per_sec_estimate: 1.0, ram_free_mb: 100 };
+        let pc = PcReport {
+            tok_per_sec_estimate: 1.0,
+            ram_free_mb: 100,
+        };
         let (mode, engine) = s.route_task("chat", phone.as_ref(), &pc);
         assert_eq!(mode, Mode::PcOnly);
         assert_eq!(engine, EngineKind::Pc);

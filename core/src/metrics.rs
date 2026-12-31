@@ -4,8 +4,8 @@
 //! sul telefono viene costruito in Kotlin da `/proc` e `BatteryManager` e inviato
 //! al PC dentro il messaggio protobuf `Metrics`.
 
-use crate::Result;
 use crate::protocol::Metrics as ProtoMetrics;
+use crate::Result;
 use std::time::{Duration, Instant};
 use sysinfo::{Networks, System};
 
@@ -69,8 +69,7 @@ impl PcMetricsCollector {
         let net = Networks::new();
         Ok(Self {
             device_id: format!("pc-{}", rand::random::<u64>()),
-            os: sysinfo::System::os_version()
-                .unwrap_or_else(|| "Unknown".to_string()),
+            os: sysinfo::System::os_version().unwrap_or_else(|| "Unknown".to_string()),
             sys,
             net,
             prev_net: None,
@@ -178,7 +177,13 @@ mod tests {
     fn pc_collector_returns_sane_values() {
         let mut c = PcMetricsCollector::new().expect("sysinfo deve inizializzarsi");
         let m = c.collect();
-        assert!(m.ram_total_mb > 0, "la RAM totale deve essere maggiore di zero");
-        assert!(!m.os.is_empty(), "il nome del sistema operativo deve essere presente");
+        assert!(
+            m.ram_total_mb > 0,
+            "la RAM totale deve essere maggiore di zero"
+        );
+        assert!(
+            !m.os.is_empty(),
+            "il nome del sistema operativo deve essere presente"
+        );
     }
 }

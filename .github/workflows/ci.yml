@@ -8,6 +8,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: write
+
 jobs:
   build-core:
     name: Core (test nativi + build-cross Windows)
@@ -29,10 +32,10 @@ jobs:
         run: |
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
-[target.x86_64-pc-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-ar = "x86_64-w64-mingw32-ar"
-EOF
+          [target.x86_64-pc-windows-gnu]
+          linker = "x86_64-w64-mingw32-gcc"
+          ar = "x86_64-w64-mingw32-ar"
+          EOF
 
       - name: Test omh-core (nativi sull'host)
         run: cargo test -p omh-core
@@ -87,7 +90,6 @@ EOF
           ndk: 25.1.8937393
           cmdline-tools: latest
 
-      - name: Scarica llama.cpp (motore di calcolo per la JNI)
       - name: Scarica llama.cpp (motore di calcolo per la JNI, pinned per riproducibilità)
         run: git clone --depth 1 --branch b10058 https://github.com/ggml-org/llama.cpp android/jni/llama.cpp
 
@@ -110,6 +112,13 @@ EOF
 
       - name: Compila APK release firmata (attiva CMake/NDK per lib omh_llama)
         run: ./gradlew assembleRelease
+      - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
+        run: |
+          ./gradlew assembleRelease
+          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" app/build/outputs/apk/release/app-release.apk
         working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
@@ -134,26 +143,24 @@ EOF
     steps:
       - uses: actions/checkout@v4
 
-      - name: Scarica artefatti
+      - name: Scarica artefatto PC
         uses: actions/download-artifact@v5
         with:
-          path: dist
-          merge-multiple: true
           name: omh-pc-windows
           path: dist/pc
 
-      - name: Scarica artefatti
-        uses: actions/download-artifact@v5
       - name: Scarica artefatto Android
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: omh-android-apk
           path: dist/android
 
       - name: Calcola SHA-256
         run: |
+          cp dist/pc/omh-pc.exe dist/
+          cp dist/android/app-release.apk dist/
           cd dist
-          sha256sum * > omh-one-more-hand-${{ github.ref_name }}.sha256
+          sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ github.ref_name }}.sha256
           cat omh-one-more-hand-${{ github.ref_name }}.sha256
 
       - name: Crea e pubblica Release su GitHub
@@ -163,4 +170,4 @@ EOF
           name: Release ${{ github.ref_name }}
           files: dist/*
           generate_release_notes: true
-          fail_on_missing_files: false
+          fail_on_missing_files: true

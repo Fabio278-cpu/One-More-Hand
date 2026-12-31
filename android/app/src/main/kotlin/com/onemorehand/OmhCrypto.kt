@@ -2,6 +2,7 @@ package com.onemorehand
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -9,6 +10,7 @@ import java.security.SecureRandom
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
+import kotlin.math.min
 import javax.crypto.Mac
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
@@ -31,9 +33,12 @@ object OmhCrypto {
 
     /** Ordina due chiavi pubbliche in ordine canonico (lessicografico, byte unsigned) così che entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF indipendentemente dal ruolo. Specchio di `canonical_order` in `core/src/crypto.rs` (confronto `u8`). I byte di Kotlin sono `signed`, quindi si confrontano come `Int` con il bit alto mascherato. */
     private fun canonicalOrder(a: ByteArray, b: ByteArray): Pair<ByteArray, ByteArray> {
-        val au = a.map { it.toInt() and 0xFF }
-        val bu = b.map { it.toInt() and 0xFF }
-        return if (au <= bu) Pair(a, b) else Pair(b, a)
+        for (i in 0 until minOf(a.size, b.size)) {
+            val av = a[i].toInt() and 0xFF
+            val bv = b[i].toInt() and 0xFF
+            if (av != bv) return if (av < bv) Pair(a, b) else Pair(b, a)
+        }
+        return if (a.size <= b.size) Pair(a, b) else Pair(b, a)
     }
 
     private val RNG = SecureRandom()
@@ -56,7 +61,7 @@ object OmhCrypto {
         val d = sha256(shared + first + second + "OneMoreHand-SAS-v1".toByteArray(StandardCharsets.UTF_8))
         var n = (d[0].toInt() and 0xFF) or ((d[1].toInt() and 0xFF) shl 8) or
             ((d[2].toInt() and 0xFF) shl 16) or ((d[3].toInt() and 0xFF) shl 24)
-        val unsigned = if (n < 0) n + 0x1_0000_0000 else n
+        val unsigned = n.toLong() and 0xFFFF_FFFFL
         return (unsigned % 1_000_000).toInt()
     }
 
@@ -91,7 +96,7 @@ object OmhCrypto {
     fun hkdfSha256(ikm: ByteArray, salt: ByteArray?, info: ByteArray, length: Int): ByteArray {
         val saltUsed = salt ?: ByteArray(32)
         val prk = Mac.getInstance(HMAC).apply {
-            key = SecretKeySpec(saltUsed, HMAC)
+            init(SecretKeySpec(saltUsed, HMAC))
         }.doFinal(ikm)
 
         val out = ByteArray(length)
@@ -99,7 +104,7 @@ object OmhCrypto {
         var counter = 1
         var pos = 0
         while (pos < length) {
-            val mac = Mac.getInstance(HMAC).apply { key = SecretKeySpec(prk, HMAC) }
+            val mac = Mac.getInstance(HMAC).apply { init(SecretKeySpec(prk, HMAC)) }
             mac.update(t)
             mac.update(info)
             mac.update(counter.toByte())
