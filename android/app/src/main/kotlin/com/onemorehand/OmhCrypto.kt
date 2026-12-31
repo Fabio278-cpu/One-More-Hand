@@ -10,6 +10,7 @@ import java.security.SecureRandom
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
+import kotlin.math.min
 import javax.crypto.Mac
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement

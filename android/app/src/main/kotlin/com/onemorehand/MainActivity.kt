@@ -198,14 +198,14 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             pairing.userConfirmed()
             val confirm = pairing.confirmMessage()
             if (confirm != null) {
-                client?.send(OmhCodec.encodeFrame(OmhCodec.encodePairConfirm(confirm)))
+                client?.send(encodeFrame(encodePairConfirm(confirm)))
                 log("SAS confermato: ${pairing.sasString}")
             }
             setPairingViews(visible = false)
         }
 
         btnRejectPair.setOnClickListener {
-            client?.send(OmhCodec.encodeFrame(OmhCodec.encodePairResult(PairResult(false, "Abbinamento rifiutato dall'utente."))))
+            client?.send(encodeFrame(encodePairResult(PairResult(false, "Abbinamento rifiutato dall'utente."))))
             pairing.state = PairingState.Failed
             setPairingViews(visible = false)
             log("pairing rifiutato")
@@ -281,7 +281,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             "Telefono",
             "Android ${android.os.Build.VERSION.RELEASE}",
         )
-        client?.send(OmhCodec.encodeFrame(OmhCodec.encodeHello(hello)))
+        client?.send(encodeFrame(encodeHello(hello)))
         startMetricsLoop()
         startPingLoop()
     }
@@ -310,7 +310,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
         // (tag campo 1 = 0x08), indipendentemente dallo stato in cui ci troviamo.
         if (payload.firstOrNull()?.toInt() == 0x08) {
             try {
-                val result = OmhCodec.decodePairResult(payload)
+                val result = decodePairResult(payload)
                 if (result.ok) {
                     pairing.state = PairingState.Established
                     log("pairing confermato dal PC")
@@ -329,9 +329,9 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             pairing.state == PairingState.KeysExchanged && pairing.state != PairingState.SasDisplayed -> {
                 // primo messaggio atteso: HelloAck
                 try {
-                    val ack = OmhCodec.decodeHelloAck(payload)
+                    val ack = decodeHelloAck(payload)
                     val req = pairing.handleHelloAck(ack)
-                    client?.send(OmhCodec.encodeFrame(OmhCodec.encodePairRequest(req)))
+                    client?.send(encodeFrame(encodePairRequest(req)))
                     log("PairRequest inviato, SAS: ${pairing.sasString}")
                     tvSas.text = pairing.sasString
                     setPairingViews(visible = true)
@@ -339,7 +339,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             }
             pairing.state == PairingState.SasDisplayed -> {
                 try {
-                    val resp = OmhCodec.decodePairResponse(payload)
+                    val resp = decodePairResponse(payload)
                     pairing.handlePairResponse(resp)
                     tvSas.text = pairing.sasString
                     log("PairResponse ricevuto. Confronta il SAS e premi Conferma.")
@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             }
             pairing.state == PairingState.Confirmed -> {
                 try {
-                    val confirm = OmhCodec.decodePairConfirm(payload)
+                    val confirm = decodePairConfirm(payload)
                     val ok = pairing.handlePairConfirm(confirm)
                     setPairingViews(visible = false)
                     if (ok) {
@@ -360,12 +360,12 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                         )
                         ChannelStore.channel = Channel(key, fixed)
                         // il PC si aspetta il nostro PairResult (in chiaro, ultimo messaggio del pairing)
-                        client?.send(OmhCodec.encodeFrame(OmhCodec.encodePairResult(pairing.result(true))))
+                        client?.send(encodeFrame(encodePairResult(pairing.result(true))))
                         tvStatus.text = getString(R.string.msg_pairing_ok)
                         tvStatus.setTextColor(android.graphics.Color.parseColor("#1b7f3a"))
                         log(getString(R.string.msg_pairing_ok))
                     } else {
-                        client?.send(OmhCodec.encodeFrame(OmhCodec.encodePairResult(pairing.result(false))))
+                        client?.send(encodeFrame(encodePairResult(pairing.result(false))))
                         tvStatus.text = getString(R.string.msg_pairing_fail)
                         tvStatus.setTextColor(android.graphics.Color.parseColor("#d93025"))
                         log(getString(R.string.msg_pairing_fail))
@@ -395,7 +395,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
     private fun dispatchPlain(plain: ByteArray) {
         // tenta i messaggi attesi dopo il pairing (in chiaro o subito dopo il pairing)
         try {
-            val result = OmhCodec.decodePairResult(plain)
+            val result = decodePairResult(plain)
             if (result.ok) {
                 pairing.state = PairingState.Established
                 log("pairing confermato dal PC")
@@ -405,13 +405,13 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             return
         } catch (_: Exception) {}
         try {
-            val resp = OmhCodec.decodeComputeResponse(plain)
+            val resp = decodeComputeResponse(plain)
             val text = String(resp.result, java.nio.charset.StandardCharsets.UTF_8)
             log("risposta AI (${resp.engine}): $text")
             return
         } catch (_: Exception) {}
         try {
-            val req = OmhCodec.decodeComputeRequest(plain)
+            val req = decodeComputeRequest(plain)
             val text = String(req.prompt, java.nio.charset.StandardCharsets.UTF_8)
             val channel = ChannelStore.channel
                 ?: throw IllegalStateException("canale cifrato mancante")
@@ -439,14 +439,14 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                 channel.key,
                 channel.txSeq.getAndIncrement(),
                 channel.fixedNonce,
-                OmhCodec.encodeComputeResponse(response),
+                encodeComputeResponse(response),
             )
-            client?.send(OmhCodec.encodeFrame(encrypted))
+            client?.send(encodeFrame(encrypted))
             log("ComputeResponse inviato al PC (${response.engine})")
             return
         } catch (_: Exception) {}
         try {
-            val m = OmhCodec.decodeMetrics(plain)
+            val m = decodeMetrics(plain)
             tvMetrics.text = buildString {
                 append("RAM ${m.ramUsedMb}/${m.ramTotalMb} MB\n")
                 append("CPU ${m.cpuPercent.toInt()}%\n")
@@ -459,7 +459,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             return
         } catch (_: Exception) {}
         try {
-            OmhCodec.decodePong(plain) // keep-alive
+            decodePong(plain) // keep-alive
             return
         } catch (_: Exception) {}
     }
@@ -481,11 +481,11 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                             channel.key,
                             seq,
                             channel.fixedNonce,
-                            OmhCodec.encodeMetrics(m),
+                            encodeMetrics(m),
                         )
-                        OmhCodec.encodeFrame(encrypted)
+                        encodeFrame(encrypted)
                     } else {
-                        OmhCodec.encodeFrame(OmhCodec.encodeMetrics(m))
+                        encodeFrame(encodeMetrics(m))
                     }
                     client?.send(payload)
                 } catch (e: Exception) {
@@ -502,12 +502,12 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
                 try {
                     Thread.sleep(3000)
                     val ts = System.currentTimeMillis()
-                    val ping = OmhCodec.encodePing(Ping(ts))
+                    val ping = encodePing(Ping(ts))
                     val frame = ChannelStore.channel?.let { c ->
                         val seq = c.txSeq.getAndIncrement()
                         val enc = OmhCrypto.aesGcmEncrypt(c.key, seq, c.fixedNonce, ping)
-                        OmhCodec.encodeFrame(enc)
-                    } ?: OmhCodec.encodeFrame(ping)
+                        encodeFrame(enc)
+                    } ?: encodeFrame(ping)
                     client?.send(frame)
                 } catch (e: Exception) {
                     mainHandler.post { log("ping: ${e.message}") }
@@ -554,6 +554,6 @@ class Channel(
 /** Invio di messaggi "grezzi" dal client (semplificazione v1). */
 object AppShallowLike {
     fun sendDisconnect(client: TcpClient?) {
-        client?.send(OmhCodec.encodeFrame(OmhCodec.encodeDisconnect()))
+        client?.send(encodeFrame(encodeDisconnect()))
     }
 }
