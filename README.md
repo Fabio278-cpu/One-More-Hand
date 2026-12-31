@@ -31,6 +31,14 @@ Method: one stage at a time — (1) architecture, (2) PC + Android over USB, (3)
 - Interfaccia PC riscritta in Slint: tema scuro, card, accenti ciano, barra di stato e controlli di pairing e motore dell'IA. La UI e' definita con la macro inline `slint::slint!` per evitare lo script di build `slint-build` (crash su alcuni ambienti Windows).
 - APK Android corretto: `packageId com.fabio278cpu.onemorehand`, `versionCode 2`, `versionName "0.0.2"`, icone launcher in 4 densita' (`mipmap-mdpi`, `hdpi`, `xhdpi`, `xxhdpi`); ora installabile su Android.
 
+## Novita' nella versione 0.0.4
+
+- **Fix definitivo installazione APK Android**: l'APK prodotto da CI era **non firmato** (`assembleRelease` senza `signingConfig`), quindi l'installazione falliva con `App non installata perche' il pacchetto non risulta valido`. Ora `android/app/build.gradle` firma la release con `signingConfigs.release` e il workflow di CI decodifica il keystore dai segreti di GitHub prima di compilare. L'APK e' installabile e aggiornabile su apparecchi con una versione precedente installata.
+- `versionCode 4`, `versionName "0.0.4"`.
+- Aggiunto `android/app/proguard-rules.pro` (referenziato da `build.gradle`).
+- Chiave di firma: il keystore **non è nel repository**. Va generato una volta (fuori dal repo) e caricato come segreto GitHub `ANDROID_RELEASE_KEYSTORE` in base64, con `ANDROID_RELEASE_STORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS` e `ANDROID_RELEASE_KEY_PASSWORD`. Senza quella chiave non si possono pubblicare aggiornamenti installabili sopra installazioni esistenti: va custodita con cura.
+- Installazione: se sul telefono e' già installata una versione firmata con una chiave diversa, disinstallarla prima di installare la nuova.
+
 ## Build requirements
 
 - **core (Rust)**: `cargo` 1.80+. On Windows the default target is MSVC and needs the Visual C++ linker (`link.exe`).

@@ -11,6 +11,8 @@ android {
         applicationId 'com.fabio278cpu.onemorehand'
         minSdk 28
         targetSdk 34
+        versionCode 4
+        versionName '0.0.4'
         versionCode 3
         versionName '0.0.3'
         ndk {
@@ -25,8 +27,28 @@ android {
         }
     }
 
+    // Firma dell'APK di release: la chiave arriva da GitHub Secrets (variabili
+    // d'ambiente ANDROID_RELEASE_*) e NON va mai committata nel repository.
+    // Senza questa firma l'APK e' ininstallabile su Android
+    // ("App non installata perche' il pacchetto non risulta valido").
+    signingConfigs {
+        release {
+            def sf = System.getenv('ANDROID_RELEASE_STORE_FILE')
+            if (sf) { storeFile file(sf) }
+            def sp = System.getenv('ANDROID_RELEASE_STORE_PASSWORD')
+            if (sp) { storePassword sp }
+            def ka = System.getenv('ANDROID_RELEASE_KEY_ALIAS')
+            if (ka) { keyAlias ka }
+            def kp = System.getenv('ANDROID_RELEASE_KEY_PASSWORD')
+            if (kp) { keyPassword kp }
+        }
+    }
+
     buildTypes {
         release {
+            if (System.getenv('ANDROID_RELEASE_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
