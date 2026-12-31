@@ -22,10 +22,10 @@ object Proto {
         val out = java.io.ByteArrayOutputStream()
         var v = value
         while (true) {
-            var b = (v and 0x7F).toByte()
+            var b = (v and 0x7F).toInt()
             v = v.ushr(7)
-            if (v != 0L) b = (b or 0x80).toByte()
-            out.write(b.toInt())
+            if (v != 0L) b = b or 0x80
+            out.write(b)
             if (v == 0L) break
         }
         return out.toByteArray()
@@ -77,7 +77,7 @@ object Proto {
                 val b = buf[pos].toInt() and 0xFF
                 pos++
                 result or= (b and 0x7F).shl(shift)
-                if (b and 0x80 == 0) return result
+                if ((b and 0x80) == 0) return result
                 shift += 7
             }
         }

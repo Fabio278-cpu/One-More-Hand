@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputEditText
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
 
@@ -457,7 +458,7 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             return
         } catch (_: Exception) {}
         try {
-            val _ = OmhCodec.decodePong(plain) // keep-alive
+            OmhCodec.decodePong(plain) // keep-alive
             return
         } catch (_: Exception) {}
     }
