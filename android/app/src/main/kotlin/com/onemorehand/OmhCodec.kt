@@ -242,6 +242,21 @@ fun encodeMetrics(m: Metrics): ByteArray =
         Proto.encodeString(8, m.deviceId) +
         Proto.encodeString(9, m.os)
 
+fun encodeMetrics(m: DeviceMetrics): ByteArray =
+    encodeMetrics(
+        Metrics(
+            ramTotalMb = m.ramTotalMb,
+            ramUsedMb = m.ramUsedMb,
+            cpuPercent = m.cpuPercent,
+            batteryLevel = m.batteryLevelPercent,
+            batteryCharging = m.batteryCharging,
+            temperatureC = m.temperatureC,
+            connMbps = m.connMbps,
+            deviceId = m.deviceId,
+            os = m.os,
+        )
+    )
+
 fun encodeStatus(m: Status): ByteArray =
     Proto.encodeString(1, m.mode) +
         Proto.encodeBool(2, m.phoneConnected) +

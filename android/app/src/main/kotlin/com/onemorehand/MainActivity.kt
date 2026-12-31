@@ -450,9 +450,9 @@ class MainActivity : AppCompatActivity(), TcpClient.Callbacks {
             tvMetrics.text = buildString {
                 append("RAM ${m.ramUsedMb}/${m.ramTotalMb} MB\n")
                 append("CPU ${m.cpuPercent.toInt()}%\n")
-                append("Batteria ${m.batteryLevelPercent}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
+                append("Batteria ${m.batteryLevel}% ${if (m.batteryCharging) "in carica" else "scarica"}\n")
                 append("Temp ${m.temperatureC}°C\n")
-                append("Collegamento ${m.connMbps.toString("0.0")} MB/s\n")
+                append("Collegamento ${java.lang.String.format(java.util.Locale.US, "%.1f", m.connMbps)} MB/s\n")
                 append("${m.deviceId} / ${m.os}")
             }
             log("metriche ricevute")
