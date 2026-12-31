@@ -12,6 +12,7 @@ build/
 .gradle/
 local.properties
 **/keystore*
+android/omh-release.keystore
 *.iml
 
 # IDE

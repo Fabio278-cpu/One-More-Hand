@@ -29,10 +29,10 @@ jobs:
         run: |
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
-[target.x86_64-pc-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-ar = "x86_64-w64-mingw32-ar"
-EOF
+          [target.x86_64-pc-windows-gnu]
+          linker = "x86_64-w64-mingw32-gcc"
+          ar = "x86_64-w64-mingw32-ar"
+          EOF
 
       - name: Test omh-core (nativi sull'host)
         run: cargo test -p omh-core
@@ -87,7 +87,6 @@ EOF
           ndk: 25.1.8937393
           cmdline-tools: latest
 
-      - name: Scarica llama.cpp (motore di calcolo per la JNI)
       - name: Scarica llama.cpp (motore di calcolo per la JNI, pinned per riproducibilità)
         run: git clone --depth 1 --branch b10058 https://github.com/ggml-org/llama.cpp android/jni/llama.cpp
 
@@ -100,24 +99,44 @@ EOF
           gradle wrapper --gradle-version 8.2
 
       - name: Configura keystore di firma rilascio dai segreti GitHub
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          ANDROID_RELEASE_KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
-          mkdir -p android
-          echo "${{ secrets.ANDROID_RELEASE_KEYSTORE }}" | base64 -d > android/omh-release.keystore
-          echo "ANDROID_RELEASE_STORE_FILE=$GITHUB_WORKSPACE/android/omh-release.keystore" >> $GITHUB_ENV
-          echo "ANDROID_RELEASE_STORE_PASSWORD=${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-          echo "ANDROID_RELEASE_KEY_ALIAS=${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}" >> $GITHUB_ENV
-          echo "ANDROID_RELEASE_KEY_PASSWORD=${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}" >> $GITHUB_ENV
+          test -n "$ANDROID_RELEASE_KEYSTORE" || { echo "Missing ANDROID_RELEASE_KEYSTORE repository secret"; exit 1; }
+          test -n "$ANDROID_RELEASE_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_RELEASE_KEYSTORE_PASSWORD repository secret"; exit 1; }
+          test -n "$ANDROID_RELEASE_KEY_ALIAS" || { echo "Missing ANDROID_RELEASE_KEY_ALIAS repository secret"; exit 1; }
+          test -n "$ANDROID_RELEASE_KEY_PASSWORD" || { echo "Missing ANDROID_RELEASE_KEY_PASSWORD repository secret"; exit 1; }
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE" | base64 --decode > android/omh-release.keystore
+          test -s android/omh-release.keystore
 
       - name: Compila APK release firmata (attiva CMake/NDK per lib omh_llama)
-        run: ./gradlew assembleRelease
+        run: |
+          ./gradlew assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test -s "$apk"
+            apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)
+            test -n "$apksigner"
+            "$apksigner" verify --verbose "$apk"
+          else
+            apk=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+            test -n "$apk"
+            if [[ "$apk" != app/build/outputs/apk/release/app-release.apk ]]; then
+              cp "$apk" app/build/outputs/apk/release/app-release.apk
+            fi
+          fi
         working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
-          ANDROID_RELEASE_STORE_FILE: ${{ env.ANDROID_RELEASE_STORE_FILE }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ env.ANDROID_RELEASE_STORE_PASSWORD }}
-          ANDROID_RELEASE_KEY_ALIAS: ${{ env.ANDROID_RELEASE_KEY_ALIAS }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ env.ANDROID_RELEASE_KEY_PASSWORD }}
+          ANDROID_RELEASE_STORE_FILE: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/android/omh-release.keystore', github.workspace) || '' }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
 
       - name: Artefatto APK
         uses: actions/upload-artifact@v5
@@ -125,6 +144,7 @@ EOF
           name: omh-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+          if-no-files-found: error
 
   release:
     name: Pubblica Release con SHA-256
@@ -153,4 +173,4 @@ EOF
           name: Release ${{ github.ref_name }}
           files: dist/*
           generate_release_notes: true
-          fail_on_missing_files: false
+          fail_on_unmatched_files: true
