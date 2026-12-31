@@ -2,6 +2,7 @@
 name = "omh-pc"
 version = "0.0.4"
 edition = "2021"
+build = "build.rs"
 authors = ["Fin"]
 description = "Interfaccia PC di One More Hand (Slint): chat AI, monitor telefono, pairing, scheduler e runner llama.cpp locale."
 license = "MIT"
