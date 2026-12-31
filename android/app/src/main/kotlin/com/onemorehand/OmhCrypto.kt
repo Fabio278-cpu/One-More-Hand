@@ -2,6 +2,7 @@ package com.onemorehand
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -31,9 +32,12 @@ object OmhCrypto {
 
     /** Ordina due chiavi pubbliche in ordine canonico (lessicografico, byte unsigned) così che entrambi i lati del pairing calcolino lo stesso SAS e lo stesso sale HKDF indipendentemente dal ruolo. Specchio di `canonical_order` in `core/src/crypto.rs` (confronto `u8`). I byte di Kotlin sono `signed`, quindi si confrontano come `Int` con il bit alto mascherato. */
     private fun canonicalOrder(a: ByteArray, b: ByteArray): Pair<ByteArray, ByteArray> {
-        val au = a.map { it.toInt() and 0xFF }
-        val bu = b.map { it.toInt() and 0xFF }
-        return if (au <= bu) Pair(a, b) else Pair(b, a)
+        for (i in 0 until minOf(a.size, b.size)) {
+            val av = a[i].toInt() and 0xFF
+            val bv = b[i].toInt() and 0xFF
+            if (av != bv) return if (av < bv) Pair(a, b) else Pair(b, a)
+        }
+        return if (a.size <= b.size) Pair(a, b) else Pair(b, a)
     }
 
     private val RNG = SecureRandom()

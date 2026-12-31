@@ -1,5 +1,6 @@
 package com.onemorehand
 
+import com.fabio278cpu.onemorehand.R
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
