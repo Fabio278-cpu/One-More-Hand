@@ -99,12 +99,25 @@ EOF
           export PATH=/tmp/gradle-8.2/bin:$PATH
           gradle wrapper --gradle-version 8.2
 
-      - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
+      - name: Configura keystore di firma rilascio dai segreti GitHub
+        run: |
+          mkdir -p android
+          echo "${{ secrets.ANDROID_RELEASE_KEYSTORE }}" | base64 -d > android/omh-release.keystore
+          echo "ANDROID_RELEASE_STORE_FILE=$GITHUB_WORKSPACE/android/omh-release.keystore" >> $GITHUB_ENV
+          echo "ANDROID_RELEASE_STORE_PASSWORD=${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+          echo "ANDROID_RELEASE_KEY_ALIAS=${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}" >> $GITHUB_ENV
+          echo "ANDROID_RELEASE_KEY_PASSWORD=${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}" >> $GITHUB_ENV
+
+      - name: Compila APK release firmata (attiva CMake/NDK per lib omh_llama)
         run: ./gradlew assembleRelease
         working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_RELEASE_STORE_FILE: ${{ env.ANDROID_RELEASE_STORE_FILE }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ env.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ env.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ env.ANDROID_RELEASE_KEY_PASSWORD }}
 
       - name: Artefatto APK
         uses: actions/upload-artifact@v5
