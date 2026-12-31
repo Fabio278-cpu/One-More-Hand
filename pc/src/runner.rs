@@ -20,7 +20,9 @@ pub struct InferenceResult {
 
 impl LlamaCliRunner {
     pub fn new<P: Into<PathBuf>>(cli_path: P) -> Self {
-        Self { cli_path: cli_path.into() }
+        Self {
+            cli_path: cli_path.into(),
+        }
     }
 
     /// Esegue un'inferenza locale. Restituisce il testo generato e, se
@@ -39,18 +41,21 @@ impl LlamaCliRunner {
             )));
         }
         if model.is_empty() {
-            return Err(Error::Model(
-                "percorso modello GGUF non specificato".into(),
-            ));
+            return Err(Error::Model("percorso modello GGUF non specificato".into()));
         }
 
         let mut child = tokio::process::Command::new(&self.cli_path)
             .args([
-                "-m", model,
-                "-p", prompt,
-                "-n", &n_predict.to_string(),
-                "--temp", &temperature.to_string(),
-                "--verbose-prompt", "no",
+                "-m",
+                model,
+                "-p",
+                prompt,
+                "-n",
+                &n_predict.to_string(),
+                "--temp",
+                &temperature.to_string(),
+                "--verbose-prompt",
+                "no",
             ])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -68,7 +73,11 @@ impl LlamaCliRunner {
 
         let mut text = String::new();
         let mut lines = tokio::io::BufReader::new(stdout).lines();
-        while let Some(line) = lines.next_line().await.map_err(|e| Error::Model(format!("lettura stdout: {e}")))? {
+        while let Some(line) = lines
+            .next_line()
+            .await
+            .map_err(|e| Error::Model(format!("lettura stdout: {e}")))?
+        {
             text.push_str(&line);
             text.push('\n');
         }

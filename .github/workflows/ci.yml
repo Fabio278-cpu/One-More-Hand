@@ -8,6 +8,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: write
+
 jobs:
   build-core:
     name: Core (test nativi + build-cross Windows)
@@ -129,6 +132,14 @@ jobs:
               cp "$apk" app/build/outputs/apk/release/app-release.apk
             fi
           fi
+        run: ./gradlew assembleRelease
+      - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
+        run: |
+          ./gradlew assembleRelease
+          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" app/build/outputs/apk/release/app-release.apk
         working-directory: android
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
@@ -154,16 +165,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Scarica artefatti
+      - name: Scarica artefatto PC
         uses: actions/download-artifact@v5
         with:
-          path: dist
-          merge-multiple: true
+          name: omh-pc-windows
+          path: dist/pc
+
+      - name: Scarica artefatto Android
+        uses: actions/download-artifact@v5
+        with:
+          name: omh-android-apk
+          path: dist/android
 
       - name: Calcola SHA-256
         run: |
+          cp dist/pc/omh-pc.exe dist/
+          cp dist/android/app-release.apk dist/
           cd dist
-          sha256sum * > omh-one-more-hand-${{ github.ref_name }}.sha256
+          sha256sum omh-pc.exe app-release.apk > omh-one-more-hand-${{ github.ref_name }}.sha256
           cat omh-one-more-hand-${{ github.ref_name }}.sha256
 
       - name: Crea e pubblica Release su GitHub
@@ -174,3 +193,4 @@ jobs:
           files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
+          fail_on_missing_files: true

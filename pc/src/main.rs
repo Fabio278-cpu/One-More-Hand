@@ -311,19 +311,23 @@ fn main() -> Result<()> {
     // La closure cattura `app` (che possiede la UI) per chiamare i setter
     // direttamente sull'handle dentro la closure.
     let ui_timer = slint::Timer::default();
-    ui_timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
-        while let Ok(cmd) = app.ui_rx.try_recv() {
-            match cmd {
-                UiCommand::StatusText(s) => app.ui.set_status_text(s.into()),
-                UiCommand::ChatText(s) => app.ui.set_chat_text(s.into()),
-                UiCommand::SasText(s) => app.ui.set_sas_text(s.into()),
-                UiCommand::PairingVisible(b) => app.ui.set_pairing_visible(b),
-                UiCommand::PhoneConnected(b) => app.ui.set_phone_connected(b),
-                UiCommand::PhoneMetrics(s) => app.ui.set_phone_metrics(s.into()),
-                UiCommand::Log(s) => app.ui.set_log_text(s.into()),
+    ui_timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(100),
+        move || {
+            while let Ok(cmd) = app.ui_rx.try_recv() {
+                match cmd {
+                    UiCommand::StatusText(s) => app.ui.set_status_text(s.into()),
+                    UiCommand::ChatText(s) => app.ui.set_chat_text(s.into()),
+                    UiCommand::SasText(s) => app.ui.set_sas_text(s.into()),
+                    UiCommand::PairingVisible(b) => app.ui.set_pairing_visible(b),
+                    UiCommand::PhoneConnected(b) => app.ui.set_phone_connected(b),
+                    UiCommand::PhoneMetrics(s) => app.ui.set_phone_metrics(s.into()),
+                    UiCommand::Log(s) => app.ui.set_log_text(s.into()),
+                }
             }
-        }
-    });
+        },
+    );
 
     slint::run_event_loop().context("event loop Slint terminato con errore")?;
     Ok(())

@@ -11,10 +11,10 @@ import java.nio.charset.StandardCharsets
  * I numeri di campo (tag) sono identici su entrambe le piattaforme.
  */
 object Proto {
-    private const val WIRE_VARINT = 0
-    private const val WIRE_FIXED64 = 1
-    private const val WIRE_BYTES = 2
-    private const val WIRE_FIXED32 = 5
+    const val WIRE_VARINT = 0
+    const val WIRE_FIXED64 = 1
+    const val WIRE_BYTES = 2
+    const val WIRE_FIXED32 = 5
 
     fun tag(field: Int, wire: Int) = (field shl 3) or wire
 
@@ -22,9 +22,9 @@ object Proto {
         val out = java.io.ByteArrayOutputStream()
         var v = value
         while (true) {
-            var b = (v and 0x7F).toByte()
+            var b = (v and 0x7F).toInt()
             v = v.ushr(7)
-            if (v != 0L) b = (b or 0x80).toByte()
+            if (v != 0L) b = b or 0x80
             out.write(b)
             if (v == 0L) break
         }
@@ -69,15 +69,15 @@ object Proto {
         return out.toByteArray()
     }
 
-    class Parser private constructor(private val buf: ByteArray, private var pos: Int = 0) {
+    class Parser(private val buf: ByteArray, var pos: Int = 0) {
         fun readVarint(): Long {
             var result = 0L
             var shift = 0
             while (true) {
                 val b = buf[pos].toInt() and 0xFF
                 pos++
-                result or= (b and 0x7F).shl(shift)
-                if (b and 0x80 == 0) return result
+                result = result or ((b and 0x7F).toLong() shl shift)
+                if ((b and 0x80) == 0) return result
                 shift += 7
             }
         }
@@ -185,7 +185,7 @@ data class Status(
     val activeModel: String,
 )
 
-data class Disconnect
+class Disconnect
 
 data class Ping(
     val timestampMs: Long,
@@ -213,11 +213,10 @@ fun encodePairResponse(m: PairResponse): ByteArray =
 
 fun encodePairConfirm(m: PairConfirm): ByteArray = Proto.encodeBytes(1, m.sasConfirm)
 
-fun encodePairResult(m: PairResult): ByteArray = buildByteArray {
-    add(Proto.tag(1, Proto.WIRE_VARINT).toByte())
-    addAll(Proto.encodeVarint(if (m.ok) 1L else 0L))
-    addAll(Proto.encodeString(2, m.reason))
-}
+fun encodePairResult(m: PairResult): ByteArray =
+    byteArrayOf(Proto.tag(1, Proto.WIRE_VARINT).toByte()) +
+        Proto.encodeVarint(if (m.ok) 1L else 0L) +
+        Proto.encodeString(2, m.reason)
 
 fun encodeComputeRequest(m: ComputeRequest): ByteArray =
     Proto.encodeString(1, m.taskType) +
@@ -242,6 +241,21 @@ fun encodeMetrics(m: Metrics): ByteArray =
         Proto.encodeDouble(7, m.connMbps) +
         Proto.encodeString(8, m.deviceId) +
         Proto.encodeString(9, m.os)
+
+fun encodeMetrics(m: DeviceMetrics): ByteArray =
+    encodeMetrics(
+        Metrics(
+            ramTotalMb = m.ramTotalMb,
+            ramUsedMb = m.ramUsedMb,
+            cpuPercent = m.cpuPercent,
+            batteryLevel = m.batteryLevelPercent,
+            batteryCharging = m.batteryCharging,
+            temperatureC = m.temperatureC,
+            connMbps = m.connMbps,
+            deviceId = m.deviceId,
+            os = m.os,
+        )
+    )
 
 fun encodeStatus(m: Status): ByteArray =
     Proto.encodeString(1, m.mode) +
