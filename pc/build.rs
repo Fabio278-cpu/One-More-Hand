@@ -7,14 +7,20 @@
 fn main() {
     let out = std::env::var("OUT_DIR").expect("OUT_DIR non definito");
     let out_path = std::path::Path::new(&out);
-    let contents = b"";
+    let contents = b"fluent";
+    let build_dir = out_path
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("percorso OUT_DIR Slint non valido");
+    std::fs::create_dir_all(build_dir.join("omh-pc"))
+        .expect("impossibile creare cartella build/omh-pc");
     std::fs::write(out_path.join("SLINT_DEFAULT_STYLE.txt"), contents)
         .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt in OUT_DIR");
-    // target/debug/build/omh-pc/SLINT_DEFAULT_STYLE.txt (OUT_DIR e' .../omh-pc-<hash>/out)
-    if let Some(build_dir) = out_path.parent().and_then(|p| p.parent()) {
-        std::fs::create_dir_all(build_dir.join("omh-pc"))
-            .expect("impossibile creare cartella build/omh-pc");
-        std::fs::write(build_dir.join("omh-pc").join("SLINT_DEFAULT_STYLE.txt"), contents)
-            .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt in build/omh-pc");
-    }
+    std::fs::write(build_dir.join("SLINT_DEFAULT_STYLE.txt"), contents)
+        .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt nella cartella build");
+    std::fs::write(
+        build_dir.join("omh-pc").join("SLINT_DEFAULT_STYLE.txt"),
+        contents,
+    )
+    .expect("impossibile scrivere SLINT_DEFAULT_STYLE.txt in build/omh-pc");
 }
