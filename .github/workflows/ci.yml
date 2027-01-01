@@ -117,6 +117,14 @@ jobs:
           test -s android/omh-release.keystore
 
       - name: Compila APK release firmata (attiva CMake/NDK per lib omh_llama)
+        working-directory: android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_RELEASE_STORE_FILE: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/android/omh-release.keystore', github.workspace) || '' }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease
           apk=app/build/outputs/apk/release/app-release.apk
@@ -132,22 +140,6 @@ jobs:
               cp "$apk" app/build/outputs/apk/release/app-release.apk
             fi
           fi
-        run: ./gradlew assembleRelease
-      - name: Compila APK release (attiva CMake/NDK per lib omh_llama)
-        run: |
-          ./gradlew assembleRelease
-          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
-          apk=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
-          test -n "$apk"
-          cp "$apk" app/build/outputs/apk/release/app-release.apk
-        working-directory: android
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
-          ANDROID_RELEASE_STORE_FILE: ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/android/omh-release.keystore', github.workspace) || '' }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
 
       - name: Artefatto APK
         uses: actions/upload-artifact@v5
